@@ -1,0 +1,176 @@
+import { useEffect, useMemo, useState } from 'react';
+import { CATALOG_PRODUCTS, type CategoryId } from './data/catalog';
+import { Header, type PriceMode } from './components/Header';
+import { Hero } from './components/Hero';
+import { CatalogSection } from './components/CatalogSection';
+import { ContactsSection } from './components/ContactsSection';
+import { Footer } from './components/Footer';
+import { CartDrawer, type CartItemDetail } from './components/CartDrawer';
+import { ChatWidget } from './components/ChatWidget';
+
+const CART_STORAGE_KEY = 'ormon_khan_cart_v1';
+
+function loadInitialCart(): Record<string, number> {
+  try {
+    const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const validIds = new Set(CATALOG_PRODUCTS.map((p) => p.id));
+    const clean: Record<string, number> = {};
+    for (const [id, qty] of Object.entries(parsed as Record<string, unknown>)) {
+      if (validIds.has(id) && typeof qty === 'number' && qty > 0 && Number.isFinite(qty)) {
+        clean[id] = Math.floor(qty);
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+export default function App() {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<CategoryId | 'all'>('all');
+  const [priceMode, setPriceMode] = useState<PriceMode>('retail');
+  const [cart, setCart] = useState<Record<string, number>>(loadInitialCart);
+  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isChatOpen, setIsChatOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    } catch {
+      // Ignore storage errors inside restricted contexts
+    }
+  }, [cart]);
+
+  const productById = useMemo(
+    () => new Map(CATALOG_PRODUCTS.map((p) => [p.id, p])),
+    []
+  );
+
+  const cartDetails: CartItemDetail[] = useMemo(() => {
+    const list: CartItemDetail[] = [];
+    for (const [id, quantity] of Object.entries(cart)) {
+      if (quantity <= 0) continue;
+      const product = productById.get(id);
+      if (!product) continue;
+      const unitPrice =
+        priceMode === 'wholesale' ? product.wholesalePrice : product.retailPrice;
+      list.push({
+        product,
+        quantity,
+        unitPrice,
+        lineTotal: unitPrice * quantity,
+      });
+    }
+    return list;
+  }, [cart, priceMode, productById]);
+
+  const cartCount = useMemo(
+    () => cartDetails.reduce((sum, item) => sum + item.quantity, 0),
+    [cartDetails]
+  );
+
+  const cartTotal = useMemo(
+    () => cartDetails.reduce((sum, item) => sum + item.lineTotal, 0),
+    [cartDetails]
+  );
+
+  const retailSubtotal = useMemo(
+    () =>
+      cartDetails.reduce(
+        (sum, item) => sum + item.product.retailPrice * item.quantity,
+        0
+      ),
+    [cartDetails]
+  );
+
+  const handleAddToCart = (productId: string) => {
+    setCart((prev) => ({
+      ...prev,
+      [productId]: (prev[productId] ?? 0) + 1,
+    }));
+  };
+
+  const handleUpdateQuantity = (productId: string, quantity: number) => {
+    setCart((prev) => {
+      if (quantity <= 0) {
+        const next = { ...prev };
+        delete next[productId];
+        return next;
+      }
+      return { ...prev, [productId]: Math.min(9999, quantity) };
+    });
+  };
+
+  const handleRemoveItem = (productId: string) => {
+    setCart((prev) => {
+      const next = { ...prev };
+      delete next[productId];
+      return next;
+    });
+  };
+
+  const handleClearCart = () => {
+    setCart({});
+  };
+
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+  };
+
+  return (
+    <div className="flex min-h-screen flex-col bg-[#F7F7F5] text-[#1E2022]">
+      <Header
+        searchQuery={searchQuery}
+        onSearchChange={handleSearchChange}
+        priceMode={priceMode}
+        onPriceModeChange={setPriceMode}
+        cartCount={cartCount}
+        cartTotal={cartTotal}
+        onOpenCart={() => setIsCartOpen(true)}
+      />
+
+      <main className="flex-1">
+        <Hero onOpenChat={() => setIsChatOpen(true)} />
+
+        <CatalogSection
+          selectedCategory={selectedCategory}
+          onSelectCategory={setSelectedCategory}
+          searchQuery={searchQuery}
+          onClearSearch={() => setSearchQuery('')}
+          priceMode={priceMode}
+          onPriceModeChange={setPriceMode}
+          cart={cart}
+          onAddToCart={handleAddToCart}
+          onUpdateQuantity={handleUpdateQuantity}
+        />
+
+        <ContactsSection />
+      </main>
+
+      <Footer onSelectCategory={setSelectedCategory} />
+
+      <CartDrawer
+        isOpen={isCartOpen}
+        onClose={() => setIsCartOpen(false)}
+        items={cartDetails}
+        priceMode={priceMode}
+        onPriceModeChange={setPriceMode}
+        subtotal={cartTotal}
+        retailSubtotal={retailSubtotal}
+        onUpdateQuantity={handleUpdateQuantity}
+        onRemoveItem={handleRemoveItem}
+        onClearCart={handleClearCart}
+      />
+
+      <ChatWidget
+        isOpen={isChatOpen}
+        onToggle={() => setIsChatOpen((prev) => !prev)}
+        onClose={() => setIsChatOpen(false)}
+      />
+    </div>
+  );
+}
