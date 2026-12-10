@@ -11,6 +11,12 @@ import {
 } from 'lucide-react';
 import type { Product } from '../data/catalog';
 import { STORE_INFO, buildWhatsAppUrl, formatPrice } from '../data/store';
+import {
+  TRANSLATIONS,
+  UNIT_LABELS,
+  type Language,
+} from '../i18n/translations';
+import { getLocalizedProduct } from '../i18n/catalogTranslations';
 import type { PriceMode } from './Header';
 
 export interface CartItemDetail {
@@ -36,6 +42,7 @@ interface SubmittedOrder {
 }
 
 interface CartDrawerProps {
+  lang: Language;
   isOpen: boolean;
   onClose: () => void;
   items: CartItemDetail[];
@@ -49,6 +56,7 @@ interface CartDrawerProps {
 }
 
 export function CartDrawer({
+  lang,
   isOpen,
   onClose,
   items,
@@ -60,6 +68,8 @@ export function CartDrawer({
   onRemoveItem,
   onClearCart,
 }: CartDrawerProps) {
+  const t = TRANSLATIONS[lang];
+  const units = UNIT_LABELS[lang];
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('delivery');
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
@@ -83,35 +93,31 @@ export function CartDrawer({
   const wholesaleSavings = Math.max(0, retailSubtotal - subtotal);
 
   const buildOrderMessage = (orderNum: string) => {
-    const modeLabel = priceMode === 'wholesale' ? 'Опт' : 'Розница';
-    const deliveryLabel =
-      deliveryMethod === 'delivery'
-        ? `Доставка (${address.trim() || 'адрес уточнить'})`
-        : `Самовывоз (${STORE_INFO.address})`;
-
-    const lines = items.map(
-      (item, idx) =>
-        `${idx + 1}. ${item.product.name} — ${item.quantity} ${item.product.unit} × ${formatPrice(
-          item.unitPrice
-        )} = ${formatPrice(item.lineTotal)}`
-    );
+    const lines = items.map((item, idx) => {
+      const locName = getLocalizedProduct(item.product, lang).name;
+      const unitLabel = units[item.product.unit];
+      return `${idx + 1}. ${locName} — ${item.quantity} ${unitLabel} × ${formatPrice(
+        item.unitPrice,
+        t.store.currency
+      )} = ${formatPrice(item.lineTotal, t.store.currency)}`;
+    });
 
     const parts = [
-      `Заявка №${orderNum} — магазин «${STORE_INFO.name}»`,
-      `Режим цен: ${modeLabel}`,
+      t.cart.orderMsgHeader(orderNum),
+      t.cart.orderMsgMode(priceMode),
       '',
-      'Товары:',
+      t.cart.orderMsgItems,
       ...lines,
       '',
-      `Итого: ${formatPrice(subtotal)}`,
+      `${t.cart.orderMsgTotal}: ${formatPrice(subtotal, t.store.currency)}`,
       '',
-      `Способ получения: ${deliveryLabel}`,
-      `Имя: ${customerName.trim()}`,
-      `Телефон: ${phone.trim()}`,
+      t.cart.orderMsgDelivery(deliveryMethod, address.trim()),
+      `${t.cart.orderMsgName}: ${customerName.trim()}`,
+      `${t.cart.orderMsgPhone}: ${phone.trim()}`,
     ];
 
     if (comment.trim()) {
-      parts.push(`Комментарий: ${comment.trim()}`);
+      parts.push(`${t.cart.orderMsgComment}: ${comment.trim()}`);
     }
 
     return parts.join('\n');
@@ -122,20 +128,21 @@ export function CartDrawer({
     if (items.length === 0) return;
 
     if (!customerName.trim()) {
-      setFormError('Укажите ваше имя.');
+      setFormError(t.cart.errName);
       return;
     }
     if (!phone.trim() || phone.replace(/\D/g, '').length < 9) {
-      setFormError('Укажите корректный номер телефона.');
+      setFormError(t.cart.errPhone);
       return;
     }
     if (deliveryMethod === 'delivery' && !address.trim()) {
-      setFormError('Укажите адрес доставки или выберите «Самовывоз».');
+      setFormError(t.cart.errAddress);
       return;
     }
 
     setFormError('');
-    const orderNumber = `ОХ-${String(Math.floor(1000 + Math.random() * 9000))}`;
+    const prefix = lang === 'en' ? 'OK' : 'ОХ';
+    const orderNumber = `${prefix}-${String(Math.floor(1000 + Math.random() * 9000))}`;
     const whatsappText = buildOrderMessage(orderNumber);
 
     setSubmittedOrder({
@@ -174,7 +181,7 @@ export function CartDrawer({
       className="fixed inset-0 z-50 flex justify-end"
       role="dialog"
       aria-modal="true"
-      aria-label="Корзина и оформление заказа"
+      aria-label={t.cart.dialogAria}
     >
       {/* Backdrop */}
       <div
@@ -189,18 +196,18 @@ export function CartDrawer({
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
           <div className="flex items-center gap-2.5">
             <h2 className="font-display text-lg font-extrabold text-[#1E2022]">
-              {submittedOrder ? `Заявка ${submittedOrder.orderNumber}` : 'Корзина'}
+              {submittedOrder ? t.cart.orderTitle(submittedOrder.orderNumber) : t.cart.title}
             </h2>
             {!submittedOrder && items.length > 0 && (
               <span className="text-xs text-zinc-500 tabular-nums">
-                · {items.length} поз.
+                {t.cart.positionsCount(items.length)}
               </span>
             )}
           </div>
           <button
             type="button"
             onClick={handleResetAndClose}
-            aria-label="Закрыть корзину"
+            aria-label={t.cart.closeAria}
             className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-[#1E2022]"
           >
             <X className="h-5 w-5" />
@@ -215,17 +222,18 @@ export function CartDrawer({
                 <div className="flex items-center gap-2 text-emerald-800">
                   <Check className="h-5 w-5 shrink-0" />
                   <p className="font-display text-base font-bold">
-                    Заявка сформирована
+                    {t.cart.submittedTitle}
                   </p>
                 </div>
                 <p className="mt-1.5 text-sm leading-relaxed text-emerald-900/80">
-                  Чтобы менеджер оперативно подтвердил наличие на складе и согласовал {submittedOrder.deliveryMethod === 'delivery' ? 'доставку' : 'время самовывоза'}, отправьте готовое сообщение в WhatsApp на номер{' '}
-                  <span className="font-mono font-semibold">{STORE_INFO.phoneDisplay}</span>.
+                  {submittedOrder.deliveryMethod === 'delivery'
+                    ? t.cart.submittedBodyDelivery(STORE_INFO.phoneDisplay)
+                    : t.cart.submittedBodyPickup(STORE_INFO.phoneDisplay)}
                 </p>
               </div>
 
               <div className="rounded-xl border border-zinc-200 bg-[#F7F7F5] p-4">
-                <p className="text-xs font-medium text-zinc-500">Текст заявки для WhatsApp</p>
+                <p className="text-xs font-medium text-zinc-500">{t.cart.whatsappTextLabel}</p>
                 <pre className="mt-2 whitespace-pre-wrap font-sans text-xs leading-relaxed text-[#1E2022]">
                   {submittedOrder.whatsappText}
                 </pre>
@@ -239,7 +247,7 @@ export function CartDrawer({
                   className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#E85D04] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#CF5103]"
                 >
                   <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                  <span>Отправить заказ в WhatsApp</span>
+                  <span>{t.cart.sendWhatsApp}</span>
                 </a>
 
                 <button
@@ -250,12 +258,12 @@ export function CartDrawer({
                   {copied ? (
                     <>
                       <Check className="h-4 w-4 text-emerald-600" />
-                      <span>Скопировано</span>
+                      <span>{t.cart.copied}</span>
                     </>
                   ) : (
                     <>
                       <Copy className="h-4 w-4 text-zinc-500" />
-                      <span>Скопировать текст заявки</span>
+                      <span>{t.cart.copyText}</span>
                     </>
                   )}
                 </button>
@@ -265,7 +273,7 @@ export function CartDrawer({
                   onClick={handleResetAndClose}
                   className="mt-1 h-10 w-full cursor-pointer rounded-lg text-sm font-medium text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-[#1E2022]"
                 >
-                  Вернуться в каталог
+                  {t.cart.backToCatalog}
                 </button>
               </div>
             </div>
@@ -275,24 +283,24 @@ export function CartDrawer({
                 <ShoppingBag className="h-6 w-6" aria-hidden="true" />
               </div>
               <p className="mt-4 font-display text-base font-bold text-[#1E2022]">
-                Корзина пока пуста
+                {t.cart.emptyTitle}
               </p>
               <p className="mt-1 max-w-xs text-sm text-zinc-500">
-                Добавляйте нужные материалы из каталога, чтобы рассчитать сумму по розничной или оптовой цене.
+                {t.cart.emptySubtitle}
               </p>
               <button
                 type="button"
                 onClick={onClose}
                 className="mt-6 cursor-pointer rounded-lg bg-[#1E2022] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#32363A]"
               >
-                Перейти к товарам
+                {t.cart.goToProducts}
               </button>
             </div>
           ) : (
             <div className="space-y-6">
               {/* Inline price mode switcher */}
               <div className="flex items-center justify-between rounded-lg border border-zinc-200 bg-[#F7F7F5] px-3.5 py-2.5">
-                <span className="text-xs font-medium text-zinc-600">Расчёт по ценам:</span>
+                <span className="text-xs font-medium text-zinc-600">{t.cart.calcPricesBy}</span>
                 <div className="inline-flex rounded-md border border-zinc-200 bg-white p-0.5">
                   <button
                     type="button"
@@ -303,7 +311,7 @@ export function CartDrawer({
                         : 'text-zinc-600 hover:text-[#1E2022]'
                     }`}
                   >
-                    Розница
+                    {t.header.retail}
                   </button>
                   <button
                     type="button"
@@ -314,76 +322,80 @@ export function CartDrawer({
                         : 'text-zinc-600 hover:text-[#1E2022]'
                     }`}
                   >
-                    Опт
+                    {t.header.wholesale}
                   </button>
                 </div>
               </div>
 
               {/* Itemized List */}
               <ul className="divide-y divide-zinc-200 border-b border-zinc-200">
-                {items.map(({ product, quantity, unitPrice, lineTotal }) => (
-                  <li key={product.id} className="flex items-start justify-between gap-3 py-3.5">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-[#1E2022]">
-                        {product.name}
-                      </p>
-                      <p className="mt-0.5 text-xs text-zinc-500 tabular-nums">
-                        {formatPrice(unitPrice)} / {product.unit}
-                        {priceMode === 'wholesale' && (
-                          <span className="ml-1.5 text-zinc-400">({product.minWholesale})</span>
-                        )}
-                      </p>
+                {items.map(({ product, quantity, unitPrice, lineTotal }) => {
+                  const loc = getLocalizedProduct(product, lang);
+                  const unitLabel = units[product.unit];
+                  return (
+                    <li key={product.id} className="flex items-start justify-between gap-3 py-3.5">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-[#1E2022]">
+                          {loc.name}
+                        </p>
+                        <p className="mt-0.5 text-xs text-zinc-500 tabular-nums">
+                          {formatPrice(unitPrice, t.store.currency)} / {unitLabel}
+                          {priceMode === 'wholesale' && (
+                            <span className="ml-1.5 text-zinc-400">({loc.minWholesale})</span>
+                          )}
+                        </p>
 
-                      <div className="mt-2.5 flex items-center gap-3">
-                        <div className="inline-flex h-8 items-center rounded-md border border-zinc-200 bg-[#F7F7F5]">
+                        <div className="mt-2.5 flex items-center gap-3">
+                          <div className="inline-flex h-8 items-center rounded-md border border-zinc-200 bg-[#F7F7F5]">
+                            <button
+                              type="button"
+                              onClick={() => onUpdateQuantity(product.id, quantity - 1)}
+                              aria-label={t.catalog.decQtyAria(loc.name)}
+                              className="flex h-full w-8 cursor-pointer items-center justify-center text-zinc-600 hover:text-[#1E2022]"
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </button>
+                            <input
+                              type="number"
+                              min={1}
+                              max={9999}
+                              value={quantity}
+                              onChange={(e) => {
+                                const parsed = parseInt(e.target.value, 10);
+                                if (!Number.isNaN(parsed) && parsed > 0) {
+                                  onUpdateQuantity(product.id, parsed);
+                                }
+                              }}
+                              aria-label={loc.name}
+                              className="h-full w-12 bg-transparent text-center font-mono text-xs font-semibold text-[#1E2022] tabular-nums focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => onUpdateQuantity(product.id, quantity + 1)}
+                              aria-label={t.catalog.incQtyAria(loc.name)}
+                              className="flex h-full w-8 cursor-pointer items-center justify-center text-zinc-600 hover:text-[#1E2022]"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+
                           <button
                             type="button"
-                            onClick={() => onUpdateQuantity(product.id, quantity - 1)}
-                            aria-label={`Уменьшить ${product.name}`}
-                            className="flex h-full w-8 cursor-pointer items-center justify-center text-zinc-600 hover:text-[#1E2022]"
+                            onClick={() => onRemoveItem(product.id)}
+                            aria-label={loc.name}
+                            className="cursor-pointer p-1 text-zinc-400 transition-colors hover:text-red-600"
                           >
-                            <Minus className="h-3.5 w-3.5" />
-                          </button>
-                          <input
-                            type="number"
-                            min={1}
-                            max={9999}
-                            value={quantity}
-                            onChange={(e) => {
-                              const parsed = parseInt(e.target.value, 10);
-                              if (!Number.isNaN(parsed) && parsed > 0) {
-                                onUpdateQuantity(product.id, parsed);
-                              }
-                            }}
-                            aria-label={`Количество: ${product.name}`}
-                            className="h-full w-12 bg-transparent text-center font-mono text-xs font-semibold text-[#1E2022] tabular-nums focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => onUpdateQuantity(product.id, quantity + 1)}
-                            aria-label={`Увеличить ${product.name}`}
-                            className="flex h-full w-8 cursor-pointer items-center justify-center text-zinc-600 hover:text-[#1E2022]"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
+                            <Trash2 className="h-4 w-4" />
                           </button>
                         </div>
-
-                        <button
-                          type="button"
-                          onClick={() => onRemoveItem(product.id)}
-                          aria-label={`Удалить ${product.name}`}
-                          className="cursor-pointer p-1 text-zinc-400 transition-colors hover:text-red-600"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
                       </div>
-                    </div>
 
-                    <div className="shrink-0 text-right font-mono text-sm font-semibold text-[#1E2022] tabular-nums">
-                      {formatPrice(lineTotal)}
-                    </div>
-                  </li>
-                ))}
+                      <div className="shrink-0 text-right font-mono text-sm font-semibold text-[#1E2022] tabular-nums">
+                        {formatPrice(lineTotal, t.store.currency)}
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
 
               {/* Clear button */}
@@ -393,20 +405,20 @@ export function CartDrawer({
                   onClick={onClearCart}
                   className="cursor-pointer text-xs text-zinc-400 underline underline-offset-2 hover:text-zinc-700"
                 >
-                  Очистить корзину
+                  {t.cart.clearCart}
                 </button>
               </div>
 
               {/* Checkout Form */}
               <form id="checkout-form" onSubmit={handleSubmit} className="space-y-4">
                 <h3 className="font-display text-base font-bold text-[#1E2022]">
-                  Оформление заявки
+                  {t.cart.checkoutTitle}
                 </h3>
 
                 {/* Delivery method */}
                 <div>
                   <span className="block text-xs font-medium text-zinc-600">
-                    Способ получения
+                    {t.cart.deliveryMethodLabel}
                   </span>
                   <div className="mt-1.5 grid grid-cols-2 gap-2">
                     <button
@@ -418,9 +430,9 @@ export function CartDrawer({
                           : 'border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300'
                       }`}
                     >
-                      <span className="block font-semibold">Доставка</span>
+                      <span className="block font-semibold">{t.cart.deliveryOption}</span>
                       <span className="mt-0.5 block text-[11px] font-normal text-zinc-500">
-                        По городу и области
+                        {t.cart.deliveryOptionSub}
                       </span>
                     </button>
                     <button
@@ -432,9 +444,9 @@ export function CartDrawer({
                           : 'border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300'
                       }`}
                     >
-                      <span className="block font-semibold">Самовывоз</span>
+                      <span className="block font-semibold">{t.cart.pickupOption}</span>
                       <span className="mt-0.5 block text-[11px] font-normal text-zinc-500">
-                        ул. Т. Океева, 70
+                        {t.cart.pickupOptionSub}
                       </span>
                     </button>
                   </div>
@@ -442,21 +454,21 @@ export function CartDrawer({
 
                 <div>
                   <label htmlFor="order-name" className="block text-xs font-medium text-zinc-600">
-                    Ваше имя *
+                    {t.cart.nameLabel}
                   </label>
                   <input
                     id="order-name"
                     type="text"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="Например, Азамат"
+                    placeholder={t.cart.namePlaceholder}
                     className="mt-1 h-10 w-full rounded-lg border border-zinc-200 bg-[#F7F7F5] px-3 text-sm text-[#1E2022] placeholder:text-zinc-400 focus:border-[#E85D04] focus:bg-white focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label htmlFor="order-phone" className="block text-xs font-medium text-zinc-600">
-                    Телефон / WhatsApp *
+                    {t.cart.phoneLabel}
                   </label>
                   <input
                     id="order-phone"
@@ -474,14 +486,14 @@ export function CartDrawer({
                       htmlFor="order-address"
                       className="block text-xs font-medium text-zinc-600"
                     >
-                      Адрес доставки *
+                      {t.cart.addressLabel}
                     </label>
                     <input
                       id="order-address"
                       type="text"
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
-                      placeholder="г. Балыкчы, улица, дом / село"
+                      placeholder={t.cart.addressPlaceholder}
                       className="mt-1 h-10 w-full rounded-lg border border-zinc-200 bg-[#F7F7F5] px-3 text-sm text-[#1E2022] placeholder:text-zinc-400 focus:border-[#E85D04] focus:bg-white focus:outline-none"
                     />
                   </div>
@@ -492,14 +504,14 @@ export function CartDrawer({
                     htmlFor="order-comment"
                     className="block text-xs font-medium text-zinc-600"
                   >
-                    Комментарий (необязательно)
+                    {t.cart.commentLabel}
                   </label>
                   <textarea
                     id="order-comment"
                     rows={2}
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
-                    placeholder="Желаемое время доставки, цвет краски или уточнения..."
+                    placeholder={t.cart.commentPlaceholder}
                     className="mt-1 w-full rounded-lg border border-zinc-200 bg-[#F7F7F5] px-3 py-2 text-sm text-[#1E2022] placeholder:text-zinc-400 focus:border-[#E85D04] focus:bg-white focus:outline-none"
                   />
                 </div>
@@ -520,23 +532,21 @@ export function CartDrawer({
             <div className="space-y-1 text-sm">
               {priceMode === 'wholesale' && wholesaleSavings > 0 && (
                 <div className="flex items-center justify-between text-xs text-[#E85D04]">
-                  <span>Экономия по оптовым ценам</span>
+                  <span>{t.cart.savingsLabel}</span>
                   <span className="font-mono font-semibold tabular-nums">
-                    −{formatPrice(wholesaleSavings)}
+                    −{formatPrice(wholesaleSavings, t.store.currency)}
                   </span>
                 </div>
               )}
               <div className="flex items-baseline justify-between">
                 <span className="font-medium text-zinc-600">
-                  Итого ({priceMode === 'wholesale' ? 'опт' : 'розница'}):
+                  {t.cart.totalLabel(priceMode)}
                 </span>
                 <span className="font-display text-xl font-extrabold text-[#1E2022] tabular-nums">
-                  {formatPrice(subtotal)}
+                  {formatPrice(subtotal, t.store.currency)}
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-500">
-                Оплата при получении или по согласованию с менеджером.
-              </p>
+              <p className="text-[11px] text-zinc-500">{t.cart.paymentNote}</p>
             </div>
 
             <button
@@ -544,7 +554,7 @@ export function CartDrawer({
               form="checkout-form"
               className="mt-3.5 flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#E85D04] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#CF5103]"
             >
-              <span>Оформить заявку</span>
+              <span>{t.cart.submitOrder}</span>
             </button>
           </div>
         )}

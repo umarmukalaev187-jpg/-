@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CATALOG_PRODUCTS, type CategoryId } from './data/catalog';
+import { TRANSLATIONS, type Language } from './i18n/translations';
 import { Header, type PriceMode } from './components/Header';
 import { Hero } from './components/Hero';
 import { CatalogSection } from './components/CatalogSection';
@@ -9,6 +10,19 @@ import { CartDrawer, type CartItemDetail } from './components/CartDrawer';
 import { ChatWidget } from './components/ChatWidget';
 
 const CART_STORAGE_KEY = 'ormon_khan_cart_v1';
+const LANG_STORAGE_KEY = 'ormon_khan_lang_v1';
+
+function loadInitialLang(): Language {
+  try {
+    const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
+    if (saved === 'ru' || saved === 'ky' || saved === 'en') {
+      return saved;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 'ru';
+}
 
 function loadInitialCart(): Record<string, number> {
   try {
@@ -30,12 +44,30 @@ function loadInitialCart(): Record<string, number> {
 }
 
 export default function App() {
+  const [lang, setLang] = useState<Language>(loadInitialLang);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<CategoryId | 'all'>('all');
   const [priceMode, setPriceMode] = useState<PriceMode>('retail');
   const [cart, setCart] = useState<Record<string, number>>(loadInitialCart);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
+  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+
+  useEffect(() => {
+    const handleQuotaExceeded = () => setMapsQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', handleQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', handleQuotaExceeded);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.title = TRANSLATIONS[lang].meta.title;
+    try {
+      window.localStorage.setItem(LANG_STORAGE_KEY, lang);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [lang]);
 
   useEffect(() => {
     try {
@@ -123,7 +155,26 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F7F7F5] text-[#1E2022]">
+      {mapsQuotaExceeded && (
+        <div className="sticky top-0 z-50 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-center text-xs text-amber-900 shadow-sm md:text-sm">
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-amber-950 underline hover:text-amber-800"
+            >
+              maps developer site
+            </a>{' '}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
+
       <Header
+        lang={lang}
+        onLangChange={setLang}
         searchQuery={searchQuery}
         onSearchChange={handleSearchChange}
         priceMode={priceMode}
@@ -134,9 +185,10 @@ export default function App() {
       />
 
       <main className="flex-1">
-        <Hero onOpenChat={() => setIsChatOpen(true)} />
+        <Hero lang={lang} onOpenChat={() => setIsChatOpen(true)} />
 
         <CatalogSection
+          lang={lang}
           selectedCategory={selectedCategory}
           onSelectCategory={setSelectedCategory}
           searchQuery={searchQuery}
@@ -148,12 +200,13 @@ export default function App() {
           onUpdateQuantity={handleUpdateQuantity}
         />
 
-        <ContactsSection />
+        <ContactsSection lang={lang} />
       </main>
 
-      <Footer onSelectCategory={setSelectedCategory} />
+      <Footer lang={lang} onSelectCategory={setSelectedCategory} />
 
       <CartDrawer
+        lang={lang}
         isOpen={isCartOpen}
         onClose={() => setIsCartOpen(false)}
         items={cartDetails}
@@ -167,6 +220,7 @@ export default function App() {
       />
 
       <ChatWidget
+        lang={lang}
         isOpen={isChatOpen}
         onToggle={() => setIsChatOpen((prev) => !prev)}
         onClose={() => setIsChatOpen(false)}

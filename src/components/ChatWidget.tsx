@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { MessageSquare, Send, X, RotateCcw, AlertCircle } from 'lucide-react';
 import { STORE_INFO, buildWhatsAppUrl } from '../data/store';
+import { TRANSLATIONS, type Language } from '../i18n/translations';
 
 interface ChatMessage {
   id: string;
@@ -8,32 +9,48 @@ interface ChatMessage {
   text: string;
 }
 
-const WELCOME_MESSAGE: ChatMessage = {
-  id: 'welcome',
-  role: 'model',
-  text: `Здравствуйте! Саламатсызбы! Я онлайн-консультант магазина «${STORE_INFO.name}» в Балыкчы.\n\nПомогу подобрать стройматериалы и рассчитать нужное количество на вашу площадь. Напишите на русском или кыргызском языке.`,
-};
-
-const QUICK_PROMPTS = [
-  'Рассчитай гипсовую штукатурку на 45 м²',
-  'Сколько краски нужно на 30 м² в 2 слоя?',
-  'Какой адрес и график работы?',
-  '50 м² бөлмөгө канча ламинат керек?',
-];
+function renderFormattedText(text: string) {
+  const parts = text.split(/(\*\*[^*\n]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <Fragment key={idx}>{part}</Fragment>;
+  });
+}
 
 interface ChatWidgetProps {
+  lang: Language;
   isOpen: boolean;
   onToggle: () => void;
   onClose: () => void;
 }
 
-export function ChatWidget({ isOpen, onToggle, onClose }: ChatWidgetProps) {
-  const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
+export function ChatWidget({ lang, isOpen, onToggle, onClose }: ChatWidgetProps) {
+  const t = TRANSLATIONS[lang];
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    { id: 'welcome', role: 'model', text: t.chat.welcome },
+  ]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  // Keep welcome message synced with active UI language when no user turn yet
+  useEffect(() => {
+    setMessages((prev) => {
+      if (prev.length === 1 && prev[0].id === 'welcome') {
+        return [{ id: 'welcome', role: 'model', text: TRANSLATIONS[lang].chat.welcome }];
+      }
+      return prev;
+    });
+  }, [lang]);
 
   useEffect(() => {
     if (isOpen && listRef.current) {
@@ -57,7 +74,7 @@ export function ChatWidget({ isOpen, onToggle, onClose }: ChatWidgetProps) {
     return () => window.removeEventListener('keydown', handleKey);
   }, [isOpen, onClose]);
 
-  const sendMessage = async (rawText: string) => {
+  const sendMessage = async (rawText: string, options?: { skipUserAppend?: boolean }) => {
     const trimmed = rawText.trim();
     if (!trimmed || isLoading) return;
 
@@ -67,47 +84,117 @@ export function ChatWidget({ isOpen, onToggle, onClose }: ChatWidgetProps) {
       text: trimmed,
     };
 
-    const nextMessages = [...messages, userMsg];
-    setMessages(nextMessages);
-    setInput('');
+    const nextMessages = options?.skipUserAppend ? messages : [...messages, userMsg];
+    if (!options?.skipUserAppend) {
+      setMessages(nextMessages);
+      setInput('');
+    }
     setError(null);
+    setLastFailedPrompt(null);
     setIsLoading(true);
 
+    const assistantId = `m-${Date.now()}`;
+
     try {
-      // Send only real dialog turns (skip static welcome prompt)
       const payload = nextMessages
-        .filter((m) => m.id !== 'welcome')
+        .filter((m) => m.id !== 'welcome' && m.text.trim().length > 0)
         .map((m) => ({ role: m.role, text: m.text }));
 
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: payload }),
+        body: JSON.stringify({ messages: payload, stream: true, lang }),
       });
 
-      const data = (await res.json()) as { reply?: string; error?: string };
+      const contentType = res.headers.get('content-type') || '';
 
-      if (!res.ok || !data.reply) {
-        throw new Error(
-          data.error ||
-            `Не удалось получить ответ. Напишите нам в WhatsApp: ${STORE_INFO.phoneDisplay}`
-        );
+      if (!res.ok) {
+        const rawErr = await res.text();
+        let errMessage = t.chat.fallbackErr(STORE_INFO.phoneDisplay);
+        try {
+          const parsed = JSON.parse(rawErr) as { error?: string };
+          if (parsed?.error) errMessage = parsed.error;
+        } catch {
+          // Non-JSON error response
+        }
+        throw new Error(errMessage);
       }
 
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `m-${Date.now()}`,
-          role: 'model',
-          text: data.reply!,
-        },
-      ]);
+      if (contentType.includes('text/event-stream') && res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let accumulated = '';
+        let createdBubble = false;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          const lines = buffer.split('\n');
+          buffer = lines.pop() ?? '';
+
+          for (const line of lines) {
+            const cleaned = line.trim();
+            if (!cleaned.startsWith('data:')) continue;
+            const dataPart = cleaned.slice(5).trim();
+            if (!dataPart || dataPart === '[DONE]') continue;
+
+            try {
+              const event = JSON.parse(dataPart) as { delta?: string; error?: string };
+              if (event.error) {
+                throw new Error(event.error);
+              }
+              if (event.delta) {
+                accumulated += event.delta;
+                if (!createdBubble) {
+                  createdBubble = true;
+                  setMessages((prev) => [
+                    ...prev,
+                    { id: assistantId, role: 'model', text: accumulated },
+                  ]);
+                } else {
+                  setMessages((prev) =>
+                    prev.map((m) => (m.id === assistantId ? { ...m, text: accumulated } : m))
+                  );
+                }
+              }
+            } catch (parseErr) {
+              if (parseErr instanceof SyntaxError) {
+                continue;
+              }
+              throw parseErr;
+            }
+          }
+        }
+
+        if (!accumulated.trim()) {
+          throw new Error(t.chat.fallbackErr(STORE_INFO.phoneDisplay));
+        }
+      } else {
+        const rawTextBody = await res.text();
+        let data: { reply?: string; error?: string } = {};
+        try {
+          data = JSON.parse(rawTextBody) as { reply?: string; error?: string };
+        } catch {
+          throw new Error(t.chat.fallbackErr(STORE_INFO.phoneDisplay));
+        }
+
+        if (!data.reply) {
+          throw new Error(data.error || t.chat.fallbackErr(STORE_INFO.phoneDisplay));
+        }
+
+        setMessages((prev) => [
+          ...prev,
+          { id: assistantId, role: 'model', text: data.reply! },
+        ]);
+      }
     } catch (err: unknown) {
       const msg =
-        err instanceof Error
-          ? err.message
-          : `Ошибка соединения. Свяжитесь с нами в WhatsApp: ${STORE_INFO.phoneDisplay}`;
+        err instanceof Error ? err.message : t.chat.fallbackErr(STORE_INFO.phoneDisplay);
       setError(msg);
+      setLastFailedPrompt(trimmed);
     } finally {
       setIsLoading(false);
     }
@@ -119,34 +206,38 @@ export function ChatWidget({ isOpen, onToggle, onClose }: ChatWidgetProps) {
   };
 
   const handleReset = () => {
-    setMessages([WELCOME_MESSAGE]);
+    setMessages([{ id: 'welcome', role: 'model', text: t.chat.welcome }]);
     setError(null);
+    setLastFailedPrompt(null);
     setInput('');
   };
+
+  const hasAssistantStreamingBubble =
+    isLoading && messages[messages.length - 1]?.role === 'model';
 
   return (
     <div className="fixed right-4 bottom-4 z-40 sm:right-6 sm:bottom-6">
       {isOpen ? (
         <section
-          aria-label="Чат-бот консультант Ормон-Хан"
+          aria-label={t.chat.widgetAria}
           className="flex h-[min(560px,calc(100dvh-2rem))] w-[min(390px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl"
         >
           {/* Header */}
           <div className="flex items-center justify-between bg-[#1E2022] px-4 py-3.5 text-white">
             <div className="min-w-0">
               <p className="font-display text-sm font-bold leading-tight">
-                Консультант «{STORE_INFO.name}»
+                {t.chat.title}
               </p>
               <p className="mt-0.5 text-[11px] text-zinc-400">
-                Подбор и расчёт · RU / KG
+                {t.chat.subtitle}
               </p>
             </div>
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={handleReset}
-                title="Начать новый диалог"
-                aria-label="Начать новый диалог"
+                title={t.chat.newDialogTitle}
+                aria-label={t.chat.newDialogTitle}
                 className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
               >
                 <RotateCcw className="h-4 w-4" />
@@ -154,7 +245,7 @@ export function ChatWidget({ isOpen, onToggle, onClose }: ChatWidgetProps) {
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Свернуть чат"
+                aria-label={t.chat.closeAria}
                 className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
               >
                 <X className="h-4 w-4" />
@@ -178,7 +269,7 @@ export function ChatWidget({ isOpen, onToggle, onClose }: ChatWidgetProps) {
                         : 'border border-zinc-200 bg-white text-[#1E2022]'
                     }`}
                   >
-                    {msg.text}
+                    {isUser ? msg.text : renderFormattedText(msg.text)}
                   </div>
                 </div>
               );
@@ -187,8 +278,8 @@ export function ChatWidget({ isOpen, onToggle, onClose }: ChatWidgetProps) {
             {/* Quick starter prompts shown before first user turn */}
             {messages.length === 1 && !isLoading && (
               <div className="flex flex-col gap-1.5 pt-1">
-                <p className="text-[11px] font-medium text-zinc-400">Популярные вопросы:</p>
-                {QUICK_PROMPTS.map((prompt) => (
+                <p className="text-[11px] font-medium text-zinc-400">{t.chat.quickTitle}</p>
+                {t.chat.quickPrompts.map((prompt) => (
                   <button
                     key={prompt}
                     type="button"
@@ -201,10 +292,10 @@ export function ChatWidget({ isOpen, onToggle, onClose }: ChatWidgetProps) {
               </div>
             )}
 
-            {isLoading && (
+            {isLoading && !hasAssistantStreamingBubble && (
               <div className="flex justify-start">
                 <div className="rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-xs text-zinc-500">
-                  Подбираю и считаю...
+                  {t.chat.loading}
                 </div>
               </div>
             )}
@@ -215,16 +306,29 @@ export function ChatWidget({ isOpen, onToggle, onClose }: ChatWidgetProps) {
                 className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <div>
+                <div className="space-y-1.5">
                   <p>{error}</p>
-                  <a
-                    href={buildWhatsAppUrl('Здравствуйте! Нужна консультация по стройматериалам.')}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-1 inline-block font-semibold underline"
-                  >
-                    Написать в WhatsApp ({STORE_INFO.phoneDisplay})
-                  </a>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {lastFailedPrompt && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void sendMessage(lastFailedPrompt, { skipUserAppend: true })
+                        }
+                        className="cursor-pointer font-semibold text-red-900 underline"
+                      >
+                        {t.chat.retry}
+                      </button>
+                    )}
+                    <a
+                      href={buildWhatsAppUrl(t.chat.whatsappPrefill)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-block font-semibold underline"
+                    >
+                      {t.chat.whatsappHelp} ({STORE_INFO.phoneDisplay})
+                    </a>
+                  </div>
                 </div>
               </div>
             )}
@@ -239,21 +343,21 @@ export function ChatWidget({ isOpen, onToggle, onClose }: ChatWidgetProps) {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 disabled={isLoading}
-                placeholder="Спросите про товар или расчёт..."
-                aria-label="Сообщение консультанту"
+                placeholder={t.chat.inputPlaceholder}
+                aria-label={t.chat.inputAria}
                 className="h-10 flex-1 rounded-lg border border-zinc-200 bg-[#F7F7F5] px-3 text-sm text-[#1E2022] placeholder:text-zinc-400 focus:border-[#E85D04] focus:bg-white focus:outline-none disabled:opacity-60"
               />
               <button
                 type="submit"
                 disabled={isLoading || !input.trim()}
-                aria-label="Отправить сообщение"
+                aria-label={t.chat.sendAria}
                 className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-[#E85D04] text-white transition-colors hover:bg-[#CF5103] disabled:cursor-not-allowed disabled:bg-zinc-300"
               >
                 <Send className="h-4 w-4" />
               </button>
             </div>
             <p className="mt-2 text-center text-[10px] text-zinc-400">
-              Точные остатки и оптовые скидки:{' '}
+              {t.chat.footerNote}{' '}
               <a
                 href={buildWhatsAppUrl()}
                 target="_blank"
@@ -269,13 +373,13 @@ export function ChatWidget({ isOpen, onToggle, onClose }: ChatWidgetProps) {
         <button
           type="button"
           onClick={onToggle}
-          aria-label="Открыть чат-консультант"
+          aria-label={t.chat.openAria}
           className="flex h-13 cursor-pointer items-center gap-2.5 rounded-full bg-[#1E2022] pr-5 pl-4 text-sm font-semibold text-white shadow-lg transition-transform duration-150 hover:scale-[1.02] hover:bg-[#2B2E32] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85D04]"
         >
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#E85D04]">
             <MessageSquare className="h-3.5 w-3.5 text-white" aria-hidden="true" />
           </span>
-          <span className="whitespace-nowrap">Консультант</span>
+          <span className="whitespace-nowrap">{t.chat.fabLabel}</span>
         </button>
       )}
     </div>

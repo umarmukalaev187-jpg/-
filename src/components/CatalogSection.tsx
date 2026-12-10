@@ -8,12 +8,19 @@ import {
   type Product,
 } from '../data/catalog';
 import { formatPrice } from '../data/store';
+import {
+  TRANSLATIONS,
+  UNIT_LABELS,
+  type Language,
+} from '../i18n/translations';
+import { getLocalizedProduct } from '../i18n/catalogTranslations';
 import type { PriceMode } from './Header';
 import { ProductVisual } from './ProductVisual';
 
 type SortOption = 'popular' | 'priceAsc' | 'priceDesc' | 'name';
 
 interface CatalogSectionProps {
+  lang: Language;
   selectedCategory: CategoryId | 'all';
   onSelectCategory: (cat: CategoryId | 'all') => void;
   searchQuery: string;
@@ -26,6 +33,7 @@ interface CatalogSectionProps {
 }
 
 export function CatalogSection({
+  lang,
   selectedCategory,
   onSelectCategory,
   searchQuery,
@@ -39,6 +47,8 @@ export function CatalogSection({
   const [sortBy, setSortBy] = useState<SortOption>('popular');
   const [inStockOnly, setInStockOnly] = useState(false);
   const [failedCatImages, setFailedCatImages] = useState<Record<string, boolean>>({});
+  const t = TRANSLATIONS[lang];
+  const units = UNIT_LABELS[lang];
 
   const categoryCounts = useMemo(() => {
     const counts: Record<CategoryId, number> = {
@@ -60,7 +70,10 @@ export function CatalogSection({
       if (selectedCategory !== 'all' && p.category !== selectedCategory) return false;
       if (inStockOnly && !p.inStock) return false;
       if (q) {
-        const hay = `${p.name} ${p.spec} ${p.sku} ${CATEGORY_MAP[p.category].name}`.toLowerCase();
+        const loc = getLocalizedProduct(p, lang);
+        const locKy = getLocalizedProduct(p, 'ky');
+        const locEn = getLocalizedProduct(p, 'en');
+        const hay = `${p.name} ${p.spec} ${loc.name} ${loc.spec} ${locKy.name} ${locEn.name} ${p.sku} ${CATEGORY_MAP[p.category].name} ${t.categories[p.category].name}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -69,18 +82,24 @@ export function CatalogSection({
     const getActivePrice = (item: Product) =>
       priceMode === 'wholesale' ? item.wholesalePrice : item.retailPrice;
 
+    const localeCode = lang === 'en' ? 'en' : 'ru';
     return [...list].sort((a, b) => {
       if (sortBy === 'priceAsc') return getActivePrice(a) - getActivePrice(b);
       if (sortBy === 'priceDesc') return getActivePrice(b) - getActivePrice(a);
-      if (sortBy === 'name') return a.name.localeCompare(b.name, 'ru');
-      // popular first, then catalog order
+      if (sortBy === 'name') {
+        const nameA = getLocalizedProduct(a, lang).name;
+        const nameB = getLocalizedProduct(b, lang).name;
+        return nameA.localeCompare(nameB, localeCode);
+      }
       const popDiff = Number(Boolean(b.popular)) - Number(Boolean(a.popular));
       return popDiff !== 0 ? popDiff : 0;
     });
-  }, [selectedCategory, searchQuery, inStockOnly, sortBy, priceMode]);
+  }, [selectedCategory, searchQuery, inStockOnly, sortBy, priceMode, lang, t]);
 
   const activeCategoryName =
-    selectedCategory === 'all' ? 'Весь каталог' : CATEGORY_MAP[selectedCategory].name;
+    selectedCategory === 'all'
+      ? t.catalog.allCategoryName
+      : t.categories[selectedCategory].name;
 
   return (
     <section id="catalog" className="py-12 sm:py-16">
@@ -89,11 +108,9 @@ export function CatalogSection({
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h2 className="font-display text-2xl font-extrabold tracking-tight text-[#1E2022] sm:text-3xl">
-              Каталог товаров
+              {t.catalog.heading}
             </h2>
-            <p className="mt-1 text-sm text-zinc-600">
-              Выберите категорию или воспользуйтесь поиском. Цены указаны в сомах.
-            </p>
+            <p className="mt-1 text-sm text-zinc-600">{t.catalog.subheading}</p>
           </div>
           {selectedCategory !== 'all' && (
             <button
@@ -101,7 +118,7 @@ export function CatalogSection({
               onClick={() => onSelectCategory('all')}
               className="cursor-pointer text-sm font-semibold text-[#E85D04] underline decoration-[#E85D04]/40 underline-offset-4 hover:text-[#CF5103]"
             >
-              Показать все категории ({CATALOG_PRODUCTS.length})
+              {t.catalog.showAll(CATALOG_PRODUCTS.length)}
             </button>
           )}
         </div>
@@ -110,6 +127,7 @@ export function CatalogSection({
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
           {CATEGORIES.map((cat) => {
             const isActive = selectedCategory === cat.id;
+            const catTr = t.categories[cat.id];
             return (
               <button
                 key={cat.id}
@@ -125,7 +143,7 @@ export function CatalogSection({
                   {!failedCatImages[cat.id] ? (
                     <img
                       src={cat.image}
-                      alt={cat.name}
+                      alt={catTr.name}
                       referrerPolicy="no-referrer"
                       onError={() =>
                         setFailedCatImages((prev) => ({ ...prev, [cat.id]: true }))
@@ -134,7 +152,7 @@ export function CatalogSection({
                     />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center bg-zinc-200 p-3 text-center text-xs font-medium text-zinc-600">
-                      {cat.shortName}
+                      {catTr.shortName}
                     </div>
                   )}
                 </div>
@@ -144,10 +162,10 @@ export function CatalogSection({
                       isActive ? 'text-[#E85D04]' : 'text-[#1E2022]'
                     }`}
                   >
-                    {cat.shortName}
+                    {catTr.shortName}
                   </span>
                   <span className="mt-1 text-xs text-zinc-500 tabular-nums">
-                    {categoryCounts[cat.id]} поз.
+                    {t.catalog.positionsShort(categoryCounts[cat.id])}
                   </span>
                 </div>
               </button>
@@ -167,7 +185,7 @@ export function CatalogSection({
                   : 'text-zinc-600 hover:bg-zinc-200/70 hover:text-[#1E2022]'
               }`}
             >
-              Все ({CATALOG_PRODUCTS.length})
+              {t.catalog.allTab(CATALOG_PRODUCTS.length)}
             </button>
             {CATEGORIES.map((cat) => (
               <button
@@ -180,7 +198,7 @@ export function CatalogSection({
                     : 'text-zinc-600 hover:bg-zinc-200/70 hover:text-[#1E2022]'
                 }`}
               >
-                {cat.shortName}
+                {t.categories[cat.id].shortName}
               </button>
             ))}
           </div>
@@ -193,12 +211,12 @@ export function CatalogSection({
                 onChange={(e) => setInStockOnly(e.target.checked)}
                 className="h-4 w-4 rounded border-zinc-300 accent-[#E85D04]"
               />
-              <span>Только в наличии</span>
+              <span>{t.catalog.inStockOnly}</span>
             </label>
 
             <div className="flex items-center gap-2">
               <label htmlFor="catalog-sort" className="text-zinc-500">
-                Сортировка:
+                {t.catalog.sortLabel}
               </label>
               <select
                 id="catalog-sort"
@@ -206,10 +224,10 @@ export function CatalogSection({
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
                 className="h-9 rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-medium text-[#1E2022] focus:border-[#E85D04] focus:outline-none"
               >
-                <option value="popular">По популярности</option>
-                <option value="priceAsc">Сначала дешевле</option>
-                <option value="priceDesc">Сначала дороже</option>
-                <option value="name">По алфавиту</option>
+                <option value="popular">{t.catalog.sortPopular}</option>
+                <option value="priceAsc">{t.catalog.sortPriceAsc}</option>
+                <option value="priceDesc">{t.catalog.sortPriceDesc}</option>
+                <option value="name">{t.catalog.sortName}</option>
               </select>
             </div>
           </div>
@@ -220,19 +238,19 @@ export function CatalogSection({
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-[#1E2022]">{activeCategoryName}</span>
             <span aria-hidden="true">·</span>
-            <span className="tabular-nums">Найдено: {filteredProducts.length}</span>
+            <span className="tabular-nums">{t.catalog.foundCount(filteredProducts.length)}</span>
             {searchQuery.trim() && (
               <>
                 <span aria-hidden="true">·</span>
                 <span>
-                  по запросу «<strong className="text-[#1E2022]">{searchQuery.trim()}</strong>»
+                  {t.catalog.byQuery} «<strong className="text-[#1E2022]">{searchQuery.trim()}</strong>»
                 </span>
                 <button
                   type="button"
                   onClick={onClearSearch}
                   className="cursor-pointer font-medium text-[#E85D04] hover:underline"
                 >
-                  сбросить
+                  {t.catalog.reset}
                 </button>
               </>
             )}
@@ -240,14 +258,14 @@ export function CatalogSection({
 
           {priceMode === 'wholesale' ? (
             <div className="flex items-center gap-2 text-[#E85D04]">
-              <span className="font-semibold">Включён режим «Опт» — показаны сниженные цены</span>
+              <span className="font-semibold">{t.catalog.wholesaleActiveNotice}</span>
               <span aria-hidden="true">·</span>
               <button
                 type="button"
                 onClick={() => onPriceModeChange('retail')}
                 className="cursor-pointer text-zinc-600 underline underline-offset-2 hover:text-[#1E2022]"
               >
-                к рознице
+                {t.catalog.toRetail}
               </button>
             </div>
           ) : (
@@ -256,7 +274,7 @@ export function CatalogSection({
               onClick={() => onPriceModeChange('wholesale')}
               className="cursor-pointer text-zinc-600 underline decoration-zinc-300 underline-offset-2 hover:text-[#E85D04]"
             >
-              Показать оптовые цены
+              {t.catalog.showWholesale}
             </button>
           )}
         </div>
@@ -265,10 +283,10 @@ export function CatalogSection({
         {filteredProducts.length === 0 ? (
           <div className="mt-8 flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white px-6 py-16 text-center">
             <p className="font-display text-lg font-bold text-[#1E2022]">
-              По вашему запросу товары не найдены
+              {t.catalog.emptyTitle}
             </p>
             <p className="mt-1 max-w-md text-sm text-zinc-500">
-              Попробуйте изменить формулировку или сбросить фильтр категории. Вы также можете уточнить наличие у нашего консультанта.
+              {t.catalog.emptySubtitle}
             </p>
             <button
               type="button"
@@ -280,13 +298,15 @@ export function CatalogSection({
               className="mt-5 inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#1E2022] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#32363A]"
             >
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
-              <span>Сбросить фильтры</span>
+              <span>{t.catalog.resetFilters}</span>
             </button>
           </div>
         ) : (
           <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {filteredProducts.map((product) => {
               const qty = cart[product.id] ?? 0;
+              const loc = getLocalizedProduct(product, lang);
+              const unitLabel = units[product.unit];
               const activePrice =
                 priceMode === 'wholesale' ? product.wholesalePrice : product.retailPrice;
               const discountPct = Math.round(
@@ -307,24 +327,24 @@ export function CatalogSection({
                   <div className="flex flex-1 flex-col p-4">
                     {/* Clean unboxed metadata line */}
                     <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
-                      <span className="truncate">{CATEGORY_MAP[product.category].shortName}</span>
+                      <span className="truncate">{t.categories[product.category].shortName}</span>
                       <span aria-hidden="true">·</span>
                       <span className={product.inStock ? 'text-emerald-700' : 'text-amber-700'}>
-                        {product.inStock ? 'В наличии' : 'Под заказ'}
+                        {product.inStock ? t.catalog.inStock : t.catalog.onOrder}
                       </span>
                     </div>
 
                     <h3 className="mt-1.5 font-display text-[15px] leading-snug font-bold text-[#1E2022]">
-                      {product.name}
+                      {loc.name}
                     </h3>
 
                     <p className="mt-1 text-xs leading-relaxed text-zinc-500">
-                      {product.spec}
+                      {loc.spec}
                     </p>
 
-                    {product.coverage && (
+                    {loc.coverage && (
                       <p className="mt-1 text-[11px] text-zinc-400">
-                        {product.coverage}
+                        {loc.coverage}
                       </p>
                     )}
 
@@ -334,9 +354,9 @@ export function CatalogSection({
                         <div className="flex items-baseline justify-between gap-2">
                           <div className="flex items-baseline gap-1.5">
                             <span className="font-display text-lg font-extrabold text-[#1E2022] tabular-nums">
-                              {formatPrice(activePrice)}
+                              {formatPrice(activePrice, t.store.currency)}
                             </span>
-                            <span className="text-xs text-zinc-500">/ {product.unit}</span>
+                            <span className="text-xs text-zinc-500">/ {unitLabel}</span>
                           </div>
                           {priceMode === 'wholesale' && discountPct > 0 && (
                             <span className="font-mono text-xs font-semibold text-[#E85D04] tabular-nums">
@@ -348,13 +368,16 @@ export function CatalogSection({
                         <div className="mt-0.5 h-4 text-[11px] text-zinc-400 tabular-nums">
                           {priceMode === 'wholesale' ? (
                             <span>
-                              Розница:{' '}
-                              <span className="line-through">{formatPrice(product.retailPrice)}</span>{' '}
-                              · {product.minWholesale}
+                              {t.catalog.retailLabel}:{' '}
+                              <span className="line-through">
+                                {formatPrice(product.retailPrice, t.store.currency)}
+                              </span>{' '}
+                              · {loc.minWholesale}
                             </span>
                           ) : (
                             <span>
-                              Опт: {formatPrice(product.wholesalePrice)} ({product.minWholesale})
+                              {t.catalog.wholesaleLabel}:{' '}
+                              {formatPrice(product.wholesalePrice, t.store.currency)} ({loc.minWholesale})
                             </span>
                           )}
                         </div>
@@ -368,25 +391,25 @@ export function CatalogSection({
                             className="flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-[#F7F7F5] px-4 text-xs font-semibold text-[#1E2022] transition-colors hover:border-[#E85D04] hover:bg-[#E85D04] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85D04]"
                           >
                             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>В корзину</span>
+                            <span>{t.catalog.addToCart}</span>
                           </button>
                         ) : (
                           <div className="flex h-10 w-full items-center justify-between overflow-hidden rounded-lg border border-[#E85D04] bg-[#FFF3EB]">
                             <button
                               type="button"
                               onClick={() => onUpdateQuantity(product.id, qty - 1)}
-                              aria-label={`Уменьшить количество: ${product.name}`}
+                              aria-label={t.catalog.decQtyAria(loc.name)}
                               className="flex h-full w-10 cursor-pointer items-center justify-center text-[#1E2022] transition-colors hover:bg-[#E85D04] hover:text-white"
                             >
                               <Minus className="h-3.5 w-3.5" />
                             </button>
                             <span className="font-mono text-xs font-semibold text-[#1E2022] tabular-nums">
-                              {qty} {product.unit}
+                              {qty} {unitLabel}
                             </span>
                             <button
                               type="button"
                               onClick={() => onUpdateQuantity(product.id, qty + 1)}
-                              aria-label={`Увеличить количество: ${product.name}`}
+                              aria-label={t.catalog.incQtyAria(loc.name)}
                               className="flex h-full w-10 cursor-pointer items-center justify-center text-[#1E2022] transition-colors hover:bg-[#E85D04] hover:text-white"
                             >
                               <Plus className="h-3.5 w-3.5" />
@@ -406,11 +429,11 @@ export function CatalogSection({
         <div className="mt-8 flex items-start gap-2.5 rounded-lg border border-zinc-200 bg-white px-4 py-3 text-xs text-zinc-500">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-zinc-400" aria-hidden="true" />
           <p>
-            Показаны демонстрационные цены в сомах. Ассортимент, розничные и оптовые цены, а также статус наличия легко редактируются в едином файле данных каталога{' '}
+            {t.catalog.editNoteBefore}{' '}
             <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[11px] text-[#1E2022]">
               src/data/catalog.ts
             </code>
-            . Точные остатки на складе уточняйте по телефону или в WhatsApp.
+            {t.catalog.editNoteAfter}
           </p>
         </div>
       </div>

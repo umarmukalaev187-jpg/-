@@ -1,9 +1,18 @@
 import { Search, ShoppingBag, X } from 'lucide-react';
 import { STORE_INFO, formatPrice } from '../data/store';
+import {
+  LANGUAGE_LABELS,
+  TRANSLATIONS,
+  type Language,
+} from '../i18n/translations';
 
 export type PriceMode = 'retail' | 'wholesale';
 
+const LANGUAGES: Language[] = ['ru', 'ky', 'en'];
+
 interface HeaderProps {
+  lang: Language;
+  onLangChange: (lang: Language) => void;
   searchQuery: string;
   onSearchChange: (value: string) => void;
   priceMode: PriceMode;
@@ -14,6 +23,8 @@ interface HeaderProps {
 }
 
 export function Header({
+  lang,
+  onLangChange,
   searchQuery,
   onSearchChange,
   priceMode,
@@ -22,25 +33,52 @@ export function Header({
   cartTotal,
   onOpenCart,
 }: HeaderProps) {
+  const t = TRANSLATIONS[lang];
+
   return (
     <>
       {/* Non-sticky top store info bar */}
       <div className="border-b border-zinc-200/80 bg-[#1E2022] text-zinc-300">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-2 text-xs sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-1.5 px-4 py-2 text-xs sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-            <span>{STORE_INFO.address}</span>
+            <span>{t.store.address}</span>
             <span className="hidden text-zinc-600 sm:inline" aria-hidden="true">·</span>
-            <span className="hidden text-zinc-400 sm:inline">Ориентир: {STORE_INFO.landmark}</span>
+            <span className="hidden text-zinc-400 sm:inline">
+              {t.store.landmarkPrefix}: {t.store.landmark}
+            </span>
           </div>
+
           <div className="flex items-center gap-x-3 tabular-nums">
-            <span className="text-zinc-400">{STORE_INFO.hoursShort}</span>
-            <span className="text-zinc-600" aria-hidden="true">·</span>
+            <span className="hidden text-zinc-400 sm:inline">{t.store.hoursShort}</span>
+            <span className="hidden text-zinc-600 sm:inline" aria-hidden="true">·</span>
             <a
               href={STORE_INFO.phoneHref}
               className="font-medium text-white transition-colors hover:text-[#E85D04]"
             >
               {STORE_INFO.phoneDisplay}
             </a>
+            <span className="text-zinc-600" aria-hidden="true">·</span>
+            <div
+              role="group"
+              aria-label="Language"
+              className="inline-flex items-center rounded border border-zinc-700 bg-zinc-800/80 p-0.5"
+            >
+              {LANGUAGES.map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => onLangChange(code)}
+                  aria-pressed={lang === code}
+                  className={`cursor-pointer rounded-xs px-1.5 py-0.5 font-mono text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                    lang === code
+                      ? 'bg-[#E85D04] text-white'
+                      : 'text-zinc-300 hover:text-white'
+                  }`}
+                >
+                  {LANGUAGE_LABELS[code]}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </div>
@@ -54,10 +92,10 @@ export function Header({
             className="flex shrink-0 items-center gap-2.5 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E85D04]"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#E85D04] font-display text-sm font-extrabold tracking-tight text-white">
-              ОХ
+              {lang === 'en' ? 'OK' : 'ОХ'}
             </span>
             <span className="font-display text-lg font-extrabold tracking-tight text-[#1E2022]">
-              {STORE_INFO.name}
+              {t.store.name}
             </span>
           </a>
 
@@ -71,15 +109,15 @@ export function Header({
               type="search"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Поиск товаров: цемент, арматура, краска..."
-              aria-label="Поиск по каталогу товаров"
+              placeholder={t.header.searchPlaceholder}
+              aria-label={t.header.searchAria}
               className="h-10 w-full rounded-lg border border-zinc-200 bg-[#F7F7F5] pr-9 pl-10 text-sm text-[#1E2022] placeholder:text-zinc-400 transition-colors focus:border-[#E85D04] focus:bg-white focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => onSearchChange('')}
-                aria-label="Очистить поиск"
+                aria-label={t.header.clearSearch}
                 className="absolute top-1/2 right-2.5 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-700"
               >
                 <X className="h-3.5 w-3.5" />
@@ -91,7 +129,7 @@ export function Header({
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <div
               role="group"
-              aria-label="Режим цен"
+              aria-label={t.header.priceModeAria}
               className="inline-flex items-center rounded-lg border border-zinc-200 bg-[#F2F2EF] p-0.5"
             >
               <button
@@ -104,7 +142,7 @@ export function Header({
                     : 'text-zinc-600 hover:text-[#1E2022]'
                 }`}
               >
-                Розница
+                {t.header.retail}
               </button>
               <button
                 type="button"
@@ -116,19 +154,19 @@ export function Header({
                     : 'text-zinc-600 hover:text-[#1E2022]'
                 }`}
               >
-                Опт
+                {t.header.wholesale}
               </button>
             </div>
 
             <button
               type="button"
               onClick={onOpenCart}
-              aria-label={`Открыть корзину, товаров: ${cartCount}`}
+              aria-label={t.header.cartAria(cartCount)}
               className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg bg-[#1E2022] px-3 text-sm font-medium whitespace-nowrap text-white transition-colors hover:bg-[#32363A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85D04] sm:px-4"
             >
               <ShoppingBag className="h-4 w-4 text-[#E85D04]" aria-hidden="true" />
               <span className="hidden lg:inline">
-                {cartCount > 0 ? formatPrice(cartTotal) : 'Корзина'}
+                {cartCount > 0 ? formatPrice(cartTotal, t.store.currency) : t.header.cart}
               </span>
               <span className="inline-flex min-w-5 items-center justify-center rounded bg-[#E85D04] px-1.5 py-0.5 font-mono text-xs font-semibold text-white tabular-nums">
                 {cartCount}
@@ -149,15 +187,15 @@ export function Header({
             type="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Поиск по товарам..."
-            aria-label="Поиск по каталогу товаров"
+            placeholder={t.header.searchPlaceholderMobile}
+            aria-label={t.header.searchAria}
             className="h-10 w-full rounded-lg border border-zinc-200 bg-[#F7F7F5] pr-9 pl-9 text-sm text-[#1E2022] placeholder:text-zinc-400 focus:border-[#E85D04] focus:bg-white focus:outline-none"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => onSearchChange('')}
-              aria-label="Очистить поиск"
+              aria-label={t.header.clearSearch}
               className="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-zinc-400"
             >
               <X className="h-4 w-4" />

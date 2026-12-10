@@ -1,11 +1,15 @@
 import { CATEGORIES, type CategoryId } from '../data/catalog';
 import { STORE_INFO, buildWhatsAppUrl } from '../data/store';
+import { TRANSLATIONS, type Language } from '../i18n/translations';
 
 interface FooterProps {
+  lang: Language;
   onSelectCategory: (cat: CategoryId) => void;
 }
 
-export function Footer({ onSelectCategory }: FooterProps) {
+export function Footer({ lang, onSelectCategory }: FooterProps) {
+  const t = TRANSLATIONS[lang];
+
   return (
     <footer className="bg-[#1E2022] text-zinc-400">
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -13,19 +17,19 @@ export function Footer({ onSelectCategory }: FooterProps) {
           <div className="md:col-span-5">
             <div className="flex items-center gap-2.5">
               <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#E85D04] font-display text-sm font-extrabold text-white">
-                ОХ
+                {lang === 'en' ? 'OK' : 'ОХ'}
               </span>
               <span className="font-display text-lg font-extrabold text-white">
-                {STORE_INFO.name}
+                {t.store.name}
               </span>
             </div>
             <p className="mt-3 max-w-sm text-xs leading-relaxed text-zinc-400">
-              {STORE_INFO.tagline} в {STORE_INFO.city}. {STORE_INFO.format}.
+              {t.store.tagline} ({t.store.city}). {t.store.format}.
             </p>
           </div>
 
           <div className="md:col-span-3">
-            <p className="text-xs font-semibold text-white">Категории</p>
+            <p className="text-xs font-semibold text-white">{t.footer.categoriesTitle}</p>
             <ul className="mt-3 space-y-2 text-xs">
               {CATEGORIES.map((cat) => (
                 <li key={cat.id}>
@@ -34,7 +38,7 @@ export function Footer({ onSelectCategory }: FooterProps) {
                     onClick={() => onSelectCategory(cat.id)}
                     className="transition-colors hover:text-white"
                   >
-                    {cat.name}
+                    {t.categories[cat.id].name}
                   </a>
                 </li>
               ))}
@@ -42,10 +46,10 @@ export function Footer({ onSelectCategory }: FooterProps) {
           </div>
 
           <div className="md:col-span-4">
-            <p className="text-xs font-semibold text-white">Контакты</p>
+            <p className="text-xs font-semibold text-white">{t.footer.contactsTitle}</p>
             <ul className="mt-3 space-y-2 text-xs">
-              <li>{STORE_INFO.fullAddress}</li>
-              <li>Ежедневно: 08:30–19:00</li>
+              <li>{t.store.fullAddress}</li>
+              <li>{t.footer.hoursLine}</li>
               <li>
                 <a
                   href={STORE_INFO.phoneHref}
@@ -68,8 +72,10 @@ export function Footer({ onSelectCategory }: FooterProps) {
         </div>
 
         <div className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 pt-6 text-xs text-zinc-500">
-          <p>© {new Date().getFullYear()} Магазин строительных материалов «{STORE_INFO.name}»</p>
-          <p>{STORE_INFO.city}, Кыргызстан</p>
+          <p>{t.footer.copyright(new Date().getFullYear())}</p>
+          <p>
+            {t.store.city}, {t.store.country}
+          </p>
         </div>
       </div>
     </footer>

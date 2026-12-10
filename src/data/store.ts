@@ -21,6 +21,6 @@ export function buildWhatsAppUrl(message?: string): string {
   return `${base}?text=${encodeURIComponent(message)}`;
 }
 
-export function formatPrice(amount: number): string {
-  return `${Math.round(amount).toLocaleString('ru-RU')} ${STORE_INFO.currency}`;
+export function formatPrice(amount: number, currency: string = STORE_INFO.currency): string {
+  return `${Math.round(amount).toLocaleString('ru-RU')} ${currency}`;
 }

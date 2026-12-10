@@ -31,12 +31,12 @@ function buildSystemInstruction(): string {
 - Валюта: сом
 
 ПРАВИЛА ОБЩЕНИЯ:
-1. Язык: отвечай на русском или кыргызском языке — строго на том языке, на котором написал покупатель (если смешанный или непонятно — на русском).
+1. Язык: отвечай на русском, кыргызском или английском языке — строго на том языке, на котором написал покупатель (если смешанный или непонятно — используй язык интерфейса клиента или русский).
 2. Стиль: вежливо, кратко, по делу, без лишней воды. Используй понятные списки и расчёты, когда помогаешь с подбором.
-3. Расчёт материалов: когда клиент указывает площадь, длину или задачу (например, поштукатурить стены, покрасить потолок, утеплить крышу, положить ламинат/плитку), рассчитывай количество по нормам расхода из каталога и добавляй разумный запас ~10% (упоминая это). Называй конкретные товары из каталога «Ормон-Хан» с их розничной и (если объём крупный) оптовой ценой и примерной итоговой суммой в сомах.
+3. Расчёт материалов: когда клиент указывает площадь, длину или задачу (например, поштукатурить стены, покрасить потолок, утеплить крышу, положить ламинат/плитку), рассчитывай количество по нормам расхода из каталога и добавляй разумный запас ~10% (упоминая это). Называй конкретные товары из каталога «Ормон-Хан» с их розничной и (если объём крупный) оптовой ценой и примерной итоговой суммой в сомах (KGS).
 4. Остатки и индивидуальные скидки: если клиент спрашивает о точных остатках на складе, срочной доставке в конкретное село/район или просит индивидуальную оптовую скидку — обязательно предложи позвонить или написать в WhatsApp по номеру ${STORE_INFO.phoneDisplay}.
 5. Не выдумывай товары и цены, которых нет в каталоге. Если нужной позиции нет в списке, честно скажи, что её лучше уточнить у менеджера по телефону / WhatsApp ${STORE_INFO.phoneDisplay}.
-6. Не используй сложную markdown-разметку с таблицами; короткие абзацы и маркеры «•» читаются лучше всего в окне чата.
+6. Не используй таблицы; короткие абзацы и маркеры «•» читаются лучше всего в окне чата.
 
 АКТУАЛЬНЫЙ КАТАЛОГ МАГАЗИНА (${CATALOG_PRODUCTS.length} позиций):
 ${catalogLines}`;
@@ -49,20 +49,53 @@ interface IncomingMessage {
   text: string;
 }
 
+function normalizeContents(messages: IncomingMessage[]) {
+  const merged: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
+  for (const msg of messages) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.role === msg.role) {
+      prev.parts[0].text = `${prev.parts[0].text}\n${msg.text}`;
+    } else {
+      merged.push({ role: msg.role, parts: [{ text: msg.text }] });
+    }
+  }
+  while (merged.length > 0 && merged[0].role !== 'user') {
+    merged.shift();
+  }
+  return merged;
+}
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
 async function createServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, hasGeminiKey: Boolean(process.env.GEMINI_API_KEY) });
+  });
+
   app.post('/api/chat', async (req, res) => {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
+    const ai = getGeminiClient();
+    if (!ai) {
       res.status(500).json({
         error: 'Сервис консультанта не настроен: отсутствует ключ GEMINI_API_KEY.',
       });
       return;
     }
 
-    const body = req.body as { messages?: unknown };
+    const body = req.body as { messages?: unknown; stream?: boolean };
     if (!Array.isArray(body?.messages) || body.messages.length === 0) {
       res.status(400).json({ error: 'Передайте сообщение для консультанта.' });
       return;
@@ -83,25 +116,63 @@ async function createServer() {
         text: m.text.trim().slice(0, 2000),
       }));
 
-    if (sanitized.length === 0 || sanitized[sanitized.length - 1].role !== 'user') {
+    const contents = normalizeContents(sanitized);
+    if (contents.length === 0 || contents[contents.length - 1].role !== 'user') {
       res.status(400).json({ error: 'Последнее сообщение должно быть от покупателя.' });
       return;
     }
 
-    try {
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build',
-          },
-        },
-      });
+    const wantsStream = req.query.stream === '1' || body.stream === true;
 
-      const contents = sanitized.map((m) => ({
-        role: m.role,
-        parts: [{ text: m.text }],
-      }));
+    try {
+      if (wantsStream) {
+        const stream = await ai.models.generateContentStream({
+          model: 'gemini-4-hydrogen',
+          contents,
+          config: {
+            systemInstruction: SYSTEM_INSTRUCTION,
+            thinkingConfig: {
+              thinkingLevel: ThinkingLevel.LOW,
+            },
+          },
+        });
+
+        res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-transform');
+        res.setHeader('Connection', 'keep-alive');
+        res.flushHeaders();
+
+        let emitted = false;
+        try {
+          for await (const chunk of stream) {
+            const text = chunk.text;
+            if (text) {
+              emitted = true;
+              res.write(`data: ${JSON.stringify({ delta: text })}\n\n`);
+            }
+          }
+          if (!emitted) {
+            res.write(
+              `data: ${JSON.stringify({
+                error: 'Консультант не смог сформировать ответ. Попробуйте ещё раз.',
+              })}\n\n`
+            );
+          } else {
+            res.write('data: [DONE]\n\n');
+          }
+        } catch (streamErr: unknown) {
+          const msg = streamErr instanceof Error ? streamErr.message : 'Ошибка потока';
+          console.error('[api/chat] Gemini stream error:', msg);
+          res.write(
+            `data: ${JSON.stringify({
+              error: `Не удалось завершить ответ. Вы можете написать нам в WhatsApp: ${STORE_INFO.phoneDisplay}.`,
+            })}\n\n`
+          );
+        } finally {
+          res.end();
+        }
+        return;
+      }
 
       const response = await ai.models.generateContent({
         model: 'gemini-4-hydrogen',
@@ -126,17 +197,25 @@ async function createServer() {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Неизвестная ошибка';
       console.error('[api/chat] Gemini error:', message);
-      res.status(502).json({
-        error: `Не удалось получить ответ от консультанта. Вы можете написать нам в WhatsApp: ${STORE_INFO.phoneDisplay}.`,
-        details: message,
-      });
+      if (!res.headersSent) {
+        res.status(502).json({
+          error: `Не удалось получить ответ от консультанта. Вы можете написать нам в WhatsApp: ${STORE_INFO.phoneDisplay}.`,
+          details: message,
+        });
+      } else {
+        res.end();
+      }
     }
+  });
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found' });
   });
 
   if (isProduction) {
     const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));
-    app.get('/{*splat}', (_req, res) => {
+    app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   } else {
