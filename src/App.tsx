@@ -8,6 +8,7 @@ import { ContactsSection } from './components/ContactsSection';
 import { Footer } from './components/Footer';
 import { CartDrawer, type CartItemDetail } from './components/CartDrawer';
 import { ChatWidget } from './components/ChatWidget';
+import { WeatherTicker } from './components/WeatherTicker';
 
 const CART_STORAGE_KEY = 'ormon_khan_cart_v1';
 const LANG_STORAGE_KEY = 'ormon_khan_lang_v1';
@@ -183,6 +184,8 @@ export default function App() {
         cartTotal={cartTotal}
         onOpenCart={() => setIsCartOpen(true)}
       />
+
+      <WeatherTicker lang={lang} />
 
       <main className="flex-1">
         <Hero lang={lang} onOpenChat={() => setIsChatOpen(true)} />

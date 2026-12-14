@@ -78,12 +78,212 @@ function getGeminiClient(): GoogleGenAI | null {
   });
 }
 
+const WEATHER_CACHE_TTL_MS = 15 * 60 * 1000;
+
+interface CachedCoords {
+  lat: number;
+  lng: number;
+  timezone: string;
+}
+
+export type WeatherConditionCode =
+  | 'CLEAR'
+  | 'PARTLY_CLOUDY'
+  | 'CLOUDY'
+  | 'FOG'
+  | 'DRIZZLE'
+  | 'RAIN'
+  | 'SNOW'
+  | 'THUNDERSTORM';
+
+export interface WeatherForecastDaySummary {
+  date: string;
+  minTempC: number | null;
+  maxTempC: number | null;
+  conditionType: WeatherConditionCode;
+  precipProbability: number | null;
+}
+
+export interface WeatherPayload {
+  city: string;
+  updatedAt: string;
+  isDaytime: boolean;
+  temperatureC: number | null;
+  feelsLikeC: number | null;
+  humidity: number | null;
+  windKmh: number | null;
+  precipProbability: number | null;
+  conditionType: WeatherConditionCode;
+  forecast: WeatherForecastDaySummary[];
+}
+
+let cachedBalykchyCoords: CachedCoords | null = null;
+let cachedWeather: { data: WeatherPayload; expiresAt: number } | null = null;
+
+function mapWmoToCondition(code: number | undefined): WeatherConditionCode {
+  if (code === 0) return 'CLEAR';
+  if (code === 1 || code === 2) return 'PARTLY_CLOUDY';
+  if (code === 3) return 'CLOUDY';
+  if (code === 45 || code === 48) return 'FOG';
+  if (code !== undefined && [51, 53, 55, 56, 57].includes(code)) return 'DRIZZLE';
+  if (code !== undefined && [61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return 'RAIN';
+  if (code !== undefined && [71, 73, 75, 77, 85, 86].includes(code)) return 'SNOW';
+  if (code !== undefined && [95, 96, 99].includes(code)) return 'THUNDERSTORM';
+  return 'PARTLY_CLOUDY';
+}
+
+async function resolveBalykchyCoords(): Promise<CachedCoords> {
+  if (cachedBalykchyCoords) {
+    return cachedBalykchyCoords;
+  }
+
+  const geoUrl = new URL('https://geocoding-api.open-meteo.com/v1/search');
+  geoUrl.searchParams.set('name', 'Balykchy');
+  geoUrl.searchParams.set('count', '5');
+  geoUrl.searchParams.set('language', 'en');
+  geoUrl.searchParams.set('format', 'json');
+
+  const geoRes = await fetch(geoUrl.toString());
+  if (!geoRes.ok) {
+    throw new Error(`Geocoding failed (${geoRes.status})`);
+  }
+
+  const geoJson = (await geoRes.json()) as {
+    results?: Array<{
+      latitude?: number;
+      longitude?: number;
+      country_code?: string;
+      timezone?: string;
+    }>;
+  };
+
+  const match =
+    geoJson.results?.find((r) => r.country_code === 'KG') ?? geoJson.results?.[0];
+
+  if (typeof match?.latitude !== 'number' || typeof match?.longitude !== 'number') {
+    throw new Error('Could not resolve coordinates for Balykchy');
+  }
+
+  cachedBalykchyCoords = {
+    lat: match.latitude,
+    lng: match.longitude,
+    timezone: match.timezone || 'Asia/Bishkek',
+  };
+  return cachedBalykchyCoords;
+}
+
 async function createServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, hasGeminiKey: Boolean(process.env.GEMINI_API_KEY) });
+    res.json({
+      ok: true,
+      hasGeminiKey: Boolean(process.env.GEMINI_API_KEY),
+    });
+  });
+
+  app.get('/api/weather', async (_req, res) => {
+    if (cachedWeather && Date.now() < cachedWeather.expiresAt) {
+      res.json(cachedWeather.data);
+      return;
+    }
+
+    try {
+      const coords = await resolveBalykchyCoords();
+
+      const forecastUrl = new URL('https://api.open-meteo.com/v1/forecast');
+      forecastUrl.searchParams.set('latitude', String(coords.lat));
+      forecastUrl.searchParams.set('longitude', String(coords.lng));
+      forecastUrl.searchParams.set(
+        'current',
+        'temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m'
+      );
+      forecastUrl.searchParams.set(
+        'daily',
+        'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'
+      );
+      forecastUrl.searchParams.set('timezone', coords.timezone);
+      forecastUrl.searchParams.set('forecast_days', '3');
+
+      const weatherRes = await fetch(forecastUrl.toString());
+      if (!weatherRes.ok) {
+        throw new Error(`Weather API error (${weatherRes.status})`);
+      }
+
+      const weatherJson = (await weatherRes.json()) as {
+        current?: {
+          time?: string;
+          temperature_2m?: number;
+          apparent_temperature?: number;
+          relative_humidity_2m?: number;
+          is_day?: number;
+          weather_code?: number;
+          wind_speed_10m?: number;
+        };
+        daily?: {
+          time?: string[];
+          weather_code?: number[];
+          temperature_2m_max?: number[];
+          temperature_2m_min?: number[];
+          precipitation_probability_max?: number[];
+        };
+      };
+
+      const current = weatherJson.current;
+      const daily = weatherJson.daily;
+      const daysCount = Array.isArray(daily?.time) ? Math.min(3, daily.time.length) : 0;
+
+      const forecast: WeatherForecastDaySummary[] = [];
+      for (let i = 0; i < daysCount; i += 1) {
+        const minVal = daily?.temperature_2m_min?.[i];
+        const maxVal = daily?.temperature_2m_max?.[i];
+        const probVal = daily?.precipitation_probability_max?.[i];
+        forecast.push({
+          date: daily?.time?.[i] || '',
+          minTempC: typeof minVal === 'number' ? Math.round(minVal) : null,
+          maxTempC: typeof maxVal === 'number' ? Math.round(maxVal) : null,
+          conditionType: mapWmoToCondition(daily?.weather_code?.[i]),
+          precipProbability: typeof probVal === 'number' ? Math.round(probVal) : null,
+        });
+      }
+
+      const payload: WeatherPayload = {
+        city: 'Balykchy',
+        updatedAt: current?.time || new Date().toISOString(),
+        isDaytime: current?.is_day !== 0,
+        temperatureC:
+          typeof current?.temperature_2m === 'number'
+            ? Math.round(current.temperature_2m)
+            : null,
+        feelsLikeC:
+          typeof current?.apparent_temperature === 'number'
+            ? Math.round(current.apparent_temperature)
+            : null,
+        humidity:
+          typeof current?.relative_humidity_2m === 'number'
+            ? Math.round(current.relative_humidity_2m)
+            : null,
+        windKmh:
+          typeof current?.wind_speed_10m === 'number'
+            ? Math.round(current.wind_speed_10m)
+            : null,
+        precipProbability: forecast[0]?.precipProbability ?? null,
+        conditionType: mapWmoToCondition(current?.weather_code),
+        forecast,
+      };
+
+      cachedWeather = {
+        data: payload,
+        expiresAt: Date.now() + WEATHER_CACHE_TTL_MS,
+      };
+
+      res.json(payload);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Weather fetch error';
+      console.error('[api/weather] Error:', message);
+      res.status(502).json({ error: message });
+    }
   });
 
   app.post('/api/chat', async (req, res) => {

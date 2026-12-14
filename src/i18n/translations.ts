@@ -209,6 +209,29 @@ export interface Translations {
     footerNote: string;
     fallbackErr: (phone: string) => string;
   };
+  weather: {
+    ariaRegion: string;
+    cityLabel: string;
+    loading: string;
+    unavailable: string;
+    retry: string;
+    feelsLike: string;
+    wind: string;
+    windUnit: string;
+    humidity: string;
+    precipChance: string;
+    today: string;
+    tomorrow: string;
+    dayAfter: string;
+    conditions: Record<
+      'CLEAR' | 'PARTLY_CLOUDY' | 'CLOUDY' | 'FOG' | 'DRIZZLE' | 'RAIN' | 'SNOW' | 'THUNDERSTORM',
+      string
+    >;
+    advisoryWet: string;
+    advisoryCold: string;
+    advisoryWind: string;
+    advisoryGood: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Language, Translations> = {
@@ -409,6 +432,35 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       footerNote: 'Точные остатки и оптовые скидки:',
       fallbackErr: (phone) => `Не удалось получить ответ. Напишите нам в WhatsApp: ${phone}`,
     },
+    weather: {
+      ariaRegion: 'Погода в городе Балыкчы',
+      cityLabel: 'Погода · г. Балыкчы',
+      loading: 'Загружаем актуальный прогноз погоды в Балыкчы...',
+      unavailable: 'Не удалось загрузить погоду в Балыкчы',
+      retry: 'Обновить',
+      feelsLike: 'ощущается',
+      wind: 'ветер',
+      windUnit: 'м/с',
+      humidity: 'влажность',
+      precipChance: 'осадки',
+      today: 'Сегодня',
+      tomorrow: 'Завтра',
+      dayAfter: 'Послезавтра',
+      conditions: {
+        CLEAR: 'Ясно',
+        PARTLY_CLOUDY: 'Переменная облачность',
+        CLOUDY: 'Пасмурно',
+        FOG: 'Туман',
+        DRIZZLE: 'Морось',
+        RAIN: 'Дождь',
+        SNOW: 'Снег',
+        THUNDERSTORM: 'Гроза',
+      },
+      advisoryWet: 'Осадки по прогнозу — укрывайте цемент и сухие смеси (рубероид и плёнка в наличии)',
+      advisoryCold: 'Учитывайте температуру для фасадных и бетонных работ — зимние добавки и утеплители на складе',
+      advisoryWind: 'Ветреная погода — надёжно фиксируйте кровельный профнастил и листовые материалы',
+      advisoryGood: 'Благоприятная погода для стройки и доставки материалов по Балыкчы и области',
+    },
   },
 
   ky: {
@@ -608,6 +660,35 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       footerNote: 'Так калдыктар жана дүң арзандатуулар:',
       fallbackErr: (phone) => `Жооп алууга мүмкүн болбоду. WhatsApp’ка жазыңыз: ${phone}`,
     },
+    weather: {
+      ariaRegion: 'Балыкчы шаарындагы аба ырайы',
+      cityLabel: 'Аба ырайы · Балыкчы ш.',
+      loading: 'Балыкчы шаарындагы аба ырайы жүктөлүүдө...',
+      unavailable: 'Балыкчыдагы аба ырайын жүктөө мүмкүн болбоду',
+      retry: 'Жаңыртуу',
+      feelsLike: 'сезилиши',
+      wind: 'шамал',
+      windUnit: 'м/с',
+      humidity: 'нымдуулук',
+      precipChance: 'жаан-чачын',
+      today: 'Бүгүн',
+      tomorrow: 'Эртең',
+      dayAfter: 'Бүрсүгүнү',
+      conditions: {
+        CLEAR: 'Ачык',
+        PARTLY_CLOUDY: 'Ала булуттуу',
+        CLOUDY: 'Булуттуу',
+        FOG: 'Туман',
+        DRIZZLE: 'Майда жамгыр',
+        RAIN: 'Жамгыр',
+        SNOW: 'Кар',
+        THUNDERSTORM: 'Чагылган',
+      },
+      advisoryWet: 'Жаан-чачын күтүлөт — цементти жана кургак аралашмаларды жаап сактаңыз (рубероид кампада бар)',
+      advisoryCold: 'Сырткы иштерде абанын температурасын эске алыңыз — жылуулагычтар кампада бар',
+      advisoryWind: 'Шамалдуу аба ырайы — профнастилди жана такта материалдарды бекем бекитиңиз',
+      advisoryGood: 'Балыкчы жана облус боюнча курулуш жана жеткирүү үчүн ыңгайлуу аба ырайы',
+    },
   },
 
   en: {
@@ -806,6 +887,35 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       sendAria: 'Send message',
       footerNote: 'Exact stock & wholesale discounts:',
       fallbackErr: (phone) => `Could not get a response. Please message us on WhatsApp: ${phone}`,
+    },
+    weather: {
+      ariaRegion: 'Weather in Balykchy',
+      cityLabel: 'Weather · Balykchy',
+      loading: 'Loading live weather forecast for Balykchy...',
+      unavailable: 'Unable to load Balykchy weather right now',
+      retry: 'Retry',
+      feelsLike: 'feels like',
+      wind: 'wind',
+      windUnit: 'km/h',
+      humidity: 'humidity',
+      precipChance: 'precip.',
+      today: 'Today',
+      tomorrow: 'Tomorrow',
+      dayAfter: 'Day after',
+      conditions: {
+        CLEAR: 'Clear sky',
+        PARTLY_CLOUDY: 'Partly cloudy',
+        CLOUDY: 'Overcast',
+        FOG: 'Fog',
+        DRIZZLE: 'Drizzle',
+        RAIN: 'Rain',
+        SNOW: 'Snow',
+        THUNDERSTORM: 'Thunderstorm',
+      },
+      advisoryWet: 'Precipitation expected — keep cement and dry mixes covered (tarps & roofing felt in stock)',
+      advisoryCold: 'Mind outdoor curing temperatures — insulation and cold-weather building supplies in stock',
+      advisoryWind: 'Breezy conditions — secure roofing sheets and panel deliveries tightly',
+      advisoryGood: 'Good weather for outdoor construction and deliveries across Balykchy & region',
     },
   },
 };

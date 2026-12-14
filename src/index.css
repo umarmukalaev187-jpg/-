@@ -30,6 +30,31 @@
   font-variant-numeric: tabular-nums;
 }
 
+@keyframes weather-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.weather-marquee-wrapper {
+  overflow: hidden;
+}
+
+.weather-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: weather-marquee 38s linear infinite;
+}
+
+.weather-marquee-wrapper:hover .weather-marquee-track,
+.weather-marquee-wrapper:focus-within .weather-marquee-track {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -38,5 +63,19 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .weather-marquee-wrapper {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .weather-marquee-wrapper::-webkit-scrollbar {
+    display: none;
+  }
+  .weather-marquee-track {
+    animation: none !important;
+    transform: none !important;
+  }
+  .weather-marquee-duplicate {
+    display: none !important;
   }
 }
