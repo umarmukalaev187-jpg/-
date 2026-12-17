@@ -654,6 +654,23 @@ async function createServer() {
     res.status(404).json({ error: 'API endpoint not found' });
   });
 
+  // SEO: robots.txt и карта сайта для Google
+  const siteOrigin = (req: { headers: Record<string, string | string[] | undefined>; protocol: string; get(name: string): string | undefined }): string => {
+    const proto = String(req.headers['x-forwarded-proto'] || req.protocol).split(',')[0];
+    return `${proto}://${req.get('host')}`;
+  };
+
+  app.get('/robots.txt', (req, res) => {
+    res.type('text/plain').send(`User-agent: *\nAllow: /\n\nSitemap: ${siteOrigin(req)}/sitemap.xml\n`);
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    const today = new Date().toISOString().slice(0, 10);
+    res.type('application/xml').send(
+      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url>\n    <loc>${siteOrigin(req)}/</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>1.0</priority>\n  </url>\n</urlset>\n`,
+    );
+  });
+
   if (isProduction) {
     const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));
