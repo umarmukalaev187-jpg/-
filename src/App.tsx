@@ -155,7 +155,7 @@ export default function App() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F7F7F5] text-[#1E2022]">
+    <div className="store-bg flex min-h-screen flex-col text-[#1E2022]">
       {mapsQuotaExceeded && (
         <div className="sticky top-0 z-50 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-center text-xs text-amber-900 shadow-sm md:text-sm">
           <span>

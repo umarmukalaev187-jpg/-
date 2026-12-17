@@ -17,7 +17,7 @@ function buildSystemInstruction(): string {
     const catName = CATEGORY_MAP[item.category].shortName;
     const stock = item.inStock ? 'в наличии' : 'под заказ';
     const coverage = item.coverage ? ` | расход: ${item.coverage}` : '';
-    return `- [${item.sku}] (${catName}) ${item.name} — ${item.spec}${coverage} | розница: ${item.retailPrice} сом/${item.unit}, опт: ${item.wholesalePrice} сом/${item.unit} (${item.minWholesale}) | ${stock}`;
+    return `- [${item.sku}] (${catName}) ${item.name} — ${item.spec}${coverage} | ${item.retailPrice > 0 ? `розница: ${item.retailPrice} сом/${item.unit}, опт: ${item.wholesalePrice} сом/${item.unit} (${item.minWholesale})` : 'цена по запросу — уточнить у менеджера'} | ${stock}`;
   }).join('\n');
 
   return `Ты — вежливый, опытный онлайн-консультант магазина строительных материалов «${STORE_INFO.name}» в городе Балыкчы (Кыргызстан).
@@ -286,6 +286,139 @@ async function createServer() {
     }
   });
 
+  const STORE_LOCATION_TTL_MS = 24 * 60 * 60 * 1000;
+  let cachedStoreLocation: {
+    data: {
+      lat: number;
+      lng: number;
+      placeId: string;
+      displayName: string;
+      formattedAddress: string;
+    };
+    expiresAt: number;
+  } | null = null;
+
+  app.get('/api/store-location', async (req, res) => {
+    if (cachedStoreLocation && Date.now() < cachedStoreLocation.expiresAt) {
+      res.json(cachedStoreLocation.data);
+      return;
+    }
+
+    const mapsApiKey =
+      process.env.VITE_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY;
+    if (!mapsApiKey) {
+      res.status(503).json({ error: 'Google Maps API key is not configured.' });
+      return;
+    }
+
+    const referer =
+      (typeof req.headers.origin === 'string' && req.headers.origin) ||
+      process.env.APP_URL ||
+      `http://localhost:${PORT}`;
+
+    try {
+      const placesRes = await fetch(
+        'https://places.googleapis.com/v1/places:searchText',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Goog-Api-Key': mapsApiKey,
+            'X-Goog-FieldMask':
+              'places.id,places.displayName,places.formattedAddress,places.location',
+            'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio',
+            Referer: referer,
+          },
+          body: JSON.stringify({
+            textQuery: 'Ормон Хан Балыкчы',
+            regionCode: 'KG',
+          }),
+        }
+      );
+
+      const placesJson = (await placesRes.json().catch(() => ({}))) as {
+        places?: Array<{
+          id?: string;
+          displayName?: { text?: string };
+          formattedAddress?: string;
+          location?: { latitude?: number; longitude?: number };
+        }>;
+        error?: { status?: string; message?: string };
+      };
+
+      if (
+        placesRes.status === 429 ||
+        placesJson.error?.status === 'RESOURCE_EXHAUSTED'
+      ) {
+        res.status(429).json({
+          error: placesJson.error?.message || 'Google Maps Platform quota reached',
+          quotaExceeded: true,
+        });
+        return;
+      }
+
+      const first =
+        placesJson.places?.find((p) =>
+          /balyk|балык/i.test(p.formattedAddress || '')
+        ) ?? placesJson.places?.[0];
+      const lat = first?.location?.latitude;
+      const lng = first?.location?.longitude;
+
+      if (!placesRes.ok || typeof lat !== 'number' || typeof lng !== 'number') {
+        res.status(502).json({
+          error:
+            placesJson.error?.message ||
+            `Places API error (${placesRes.status})`,
+        });
+        return;
+      }
+
+      const payload = {
+        lat,
+        lng,
+        placeId: first?.id || '',
+        displayName: first?.displayName?.text || 'Ормон-Хан',
+        formattedAddress: first?.formattedAddress || STORE_INFO.fullAddress,
+      };
+
+      cachedStoreLocation = {
+        data: payload,
+        expiresAt: Date.now() + STORE_LOCATION_TTL_MS,
+      };
+
+      res.json(payload);
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : 'Failed to load store location';
+      console.error('[api/store-location] Error:', message);
+      res.status(502).json({ error: message });
+    }
+  });
+
+  const CHAT_MODEL_CANDIDATES = [
+    { model: 'gemini-3.5-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL },
+    { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
+  ] as const;
+
+  const CHAT_FIRST_BYTE_TIMEOUT_MS = 7000;
+
+  function isTransientGeminiError(err: unknown): boolean {
+    const msg = err instanceof Error ? err.message : String(err);
+    return /503|UNAVAILABLE|429|RESOURCE_EXHAUSTED|overloaded|high demand|aborted|timeout|ECONNRESET|ETIMEDOUT/i.test(
+      msg
+    );
+  }
+
+  function localizedChatError(lang: unknown): string {
+    if (lang === 'ky') {
+      return `Кеңешчиден жооп алууга мүмкүн болбоду. WhatsApp’ка жазыңыз: ${STORE_INFO.phoneDisplay}.`;
+    }
+    if (lang === 'en') {
+      return `Could not get a response from the consultant. Please message us on WhatsApp: ${STORE_INFO.phoneDisplay}.`;
+    }
+    return `Не удалось получить ответ от консультанта. Вы можете написать нам в WhatsApp: ${STORE_INFO.phoneDisplay}.`;
+  }
+
   app.post('/api/chat', async (req, res) => {
     const ai = getGeminiClient();
     if (!ai) {
@@ -295,7 +428,7 @@ async function createServer() {
       return;
     }
 
-    const body = req.body as { messages?: unknown; stream?: boolean };
+    const body = req.body as { messages?: unknown; stream?: boolean; lang?: unknown };
     if (!Array.isArray(body?.messages) || body.messages.length === 0) {
       res.status(400).json({ error: 'Передайте сообщение для консультанта.' });
       return;
@@ -323,86 +456,195 @@ async function createServer() {
     }
 
     const wantsStream = req.query.stream === '1' || body.stream === true;
+    const uiLang = body.lang === 'ky' || body.lang === 'en' ? body.lang : 'ru';
+    const uiLangName =
+      uiLang === 'ky' ? 'кыргызский (ky)' : uiLang === 'en' ? 'английский (en)' : 'русский (ru)';
+    const requestSystemInstruction = `${SYSTEM_INSTRUCTION}\n\nТЕКУЩИЙ ЯЗЫК ИНТЕРФЕЙСА КЛИЕНТА: ${uiLangName}. Обязательно отвечай строго на языке последнего сообщения покупателя (если он пишет на английском — отвечай на английском; если на кыргызском — отвечай на кыргызском; если на русском — на русском).`;
+    const fallbackNotice = localizedChatError(uiLang);
+
+    let clientClosed = false;
+    let activeAbortCtrl: AbortController | null = null;
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        clientClosed = true;
+        activeAbortCtrl?.abort();
+      }
+    });
+
+    const generateNonStreamingReply = async (): Promise<string> => {
+      let lastErr: unknown = null;
+      for (const candidate of CHAT_MODEL_CANDIDATES) {
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          if (clientClosed) {
+            throw new Error('Client closed connection');
+          }
+          const abortCtrl = new AbortController();
+          activeAbortCtrl = abortCtrl;
+          const timer = setTimeout(() => abortCtrl.abort(), CHAT_FIRST_BYTE_TIMEOUT_MS);
+          try {
+            const response = await ai.models.generateContent({
+              model: candidate.model,
+              contents,
+              config: {
+                systemInstruction: requestSystemInstruction,
+                thinkingConfig: {
+                  thinkingLevel: candidate.thinkingLevel,
+                },
+                abortSignal: abortCtrl.signal,
+              },
+            });
+            clearTimeout(timer);
+
+            const reply = response.text?.trim();
+            if (!reply) {
+              throw new Error(`Empty response from ${candidate.model}`);
+            }
+
+            return reply;
+          } catch (err: unknown) {
+            clearTimeout(timer);
+            lastErr = err;
+            if (clientClosed) break;
+            console.warn(
+              `[api/chat] ${candidate.model} attempt ${attempt + 1} failed:`,
+              err instanceof Error ? err.message : err
+            );
+            if (!isTransientGeminiError(err)) break;
+            if (attempt === 0) {
+              await new Promise((r) => setTimeout(r, 200));
+            }
+          }
+        }
+      }
+      throw lastErr || new Error('All chat models unavailable');
+    };
 
     try {
       if (wantsStream) {
-        const stream = await ai.models.generateContentStream({
-          model: 'gemini-4-hydrogen',
-          contents,
-          config: {
-            systemInstruction: SYSTEM_INSTRUCTION,
-            thinkingConfig: {
-              thinkingLevel: ThinkingLevel.LOW,
-            },
-          },
-        });
+        let lastErr: unknown = null;
 
-        res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-cache, no-transform');
-        res.setHeader('Connection', 'keep-alive');
-        res.flushHeaders();
+        for (const candidate of CHAT_MODEL_CANDIDATES) {
+          for (let attempt = 0; attempt < 2; attempt += 1) {
+            if (clientClosed) return;
+            const abortCtrl = new AbortController();
+            activeAbortCtrl = abortCtrl;
+            const firstByteTimer = setTimeout(
+              () => abortCtrl.abort(),
+              CHAT_FIRST_BYTE_TIMEOUT_MS
+            );
+            try {
+              const stream = await ai.models.generateContentStream({
+                model: candidate.model,
+                contents,
+                config: {
+                  systemInstruction: requestSystemInstruction,
+                  thinkingConfig: {
+                    thinkingLevel: candidate.thinkingLevel,
+                  },
+                  abortSignal: abortCtrl.signal,
+                },
+              });
 
-        let emitted = false;
-        try {
-          for await (const chunk of stream) {
-            const text = chunk.text;
-            if (text) {
-              emitted = true;
-              res.write(`data: ${JSON.stringify({ delta: text })}\n\n`);
+              const iterator = stream[Symbol.asyncIterator]();
+              let firstText = '';
+              let doneEarly = false;
+
+              while (!firstText) {
+                const step = await iterator.next();
+                if (step.done) {
+                  doneEarly = true;
+                  break;
+                }
+                if (step.value.text) {
+                  firstText = step.value.text;
+                }
+              }
+
+              clearTimeout(firstByteTimer);
+
+              if (!firstText || doneEarly) {
+                throw new Error(`Empty stream from ${candidate.model}`);
+              }
+
+              if (clientClosed) return;
+
+              res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+              res.setHeader('Cache-Control', 'no-cache, no-transform');
+              res.setHeader('Connection', 'keep-alive');
+              res.setHeader('X-Accel-Buffering', 'no');
+              res.flushHeaders();
+
+              res.write(`data: ${JSON.stringify({ delta: firstText })}\n\n`);
+
+              try {
+                while (true) {
+                  const step = await iterator.next();
+                  if (step.done || clientClosed) break;
+                  const text = step.value.text;
+                  if (text) {
+                    res.write(`data: ${JSON.stringify({ delta: text })}\n\n`);
+                  }
+                }
+                if (!clientClosed) {
+                  res.write('data: [DONE]\n\n');
+                }
+              } catch (streamErr: unknown) {
+                const msg = streamErr instanceof Error ? streamErr.message : 'Stream error';
+                console.error('[api/chat] Mid-stream Gemini error:', msg);
+                if (!clientClosed) {
+                  res.write(`data: ${JSON.stringify({ error: fallbackNotice })}\n\n`);
+                }
+              } finally {
+                if (!res.writableEnded) {
+                  res.end();
+                }
+              }
+              return;
+            } catch (err: unknown) {
+              clearTimeout(firstByteTimer);
+              lastErr = err;
+              if (clientClosed) return;
+              console.warn(
+                `[api/chat] ${candidate.model} stream attempt ${attempt + 1} failed:`,
+                err instanceof Error ? err.message : err
+              );
+              if (!isTransientGeminiError(err)) break;
+              if (attempt === 0) {
+                await new Promise((r) => setTimeout(r, 200));
+              }
             }
           }
-          if (!emitted) {
-            res.write(
-              `data: ${JSON.stringify({
-                error: 'Консультант не смог сформировать ответ. Попробуйте ещё раз.',
-              })}\n\n`
-            );
-          } else {
-            res.write('data: [DONE]\n\n');
-          }
-        } catch (streamErr: unknown) {
-          const msg = streamErr instanceof Error ? streamErr.message : 'Ошибка потока';
-          console.error('[api/chat] Gemini stream error:', msg);
-          res.write(
-            `data: ${JSON.stringify({
-              error: `Не удалось завершить ответ. Вы можете написать нам в WhatsApp: ${STORE_INFO.phoneDisplay}.`,
-            })}\n\n`
-          );
-        } finally {
-          res.end();
         }
-        return;
+
+        if (!res.headersSent && !clientClosed) {
+          try {
+            const reply = await generateNonStreamingReply();
+            if (!clientClosed && !res.headersSent) {
+              res.json({ reply });
+            }
+            return;
+          } catch (rescueErr: unknown) {
+            lastErr = rescueErr;
+          }
+        }
+
+        throw lastErr || new Error('All chat models unavailable');
       }
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents,
-        config: {
-          systemInstruction: SYSTEM_INSTRUCTION,
-          thinkingConfig: {
-            thinkingLevel: ThinkingLevel.LOW,
-          },
-        },
-      });
-
-      const reply = response.text?.trim();
-      if (!reply) {
-        res.status(502).json({
-          error: 'Консультант не смог сформировать ответ. Попробуйте повторить запрос.',
-        });
-        return;
+      const reply = await generateNonStreamingReply();
+      if (!clientClosed && !res.headersSent) {
+        res.json({ reply });
       }
-
-      res.json({ reply });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Неизвестная ошибка';
+      if (clientClosed) return;
+      const message = err instanceof Error ? err.message : 'Unknown error';
       console.error('[api/chat] Gemini error:', message);
       if (!res.headersSent) {
         res.status(502).json({
-          error: `Не удалось получить ответ от консультанта. Вы можете написать нам в WhatsApp: ${STORE_INFO.phoneDisplay}.`,
+          error: fallbackNotice,
           details: message,
         });
-      } else {
+      } else if (!res.writableEnded) {
         res.end();
       }
     }

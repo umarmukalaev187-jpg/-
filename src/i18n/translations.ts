@@ -16,6 +16,7 @@ export const UNIT_LABELS: Record<Language, Record<ProductUnit, string>> = {
     л: 'л',
     рулон: 'рулон',
     'м²': 'м²',
+    'м': 'м',
   },
   ky: {
     'шт.': 'даана',
@@ -24,6 +25,7 @@ export const UNIT_LABELS: Record<Language, Record<ProductUnit, string>> = {
     л: 'л',
     рулон: 'рулон',
     'м²': 'м²',
+    'м': 'м',
   },
   en: {
     'шт.': 'pcs',
@@ -32,6 +34,7 @@ export const UNIT_LABELS: Record<Language, Record<ProductUnit, string>> = {
     л: 'L',
     рулон: 'roll',
     'м²': 'm²',
+    'м': 'm',
   },
 };
 
@@ -237,7 +240,7 @@ export interface Translations {
 export const TRANSLATIONS: Record<Language, Translations> = {
   ru: {
     meta: {
-      title: 'Ормон-Хан — Стройматериалы в Балыкчы (Розница и Опт)',
+      title: 'Ормон-Хан — Стройматериалы в Балыкчы | Розница и опт, доставка',
     },
     store: {
       name: 'Ормон-Хан',
@@ -247,8 +250,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       landmark: 'пересечение с ул. Мамбеталиева',
       landmarkPrefix: 'Ориентир',
       fullAddress: 'г. Балыкчы, ул. Толомуша Океева, 70 (ориентир: пересечение с ул. Мамбеталиева)',
-      hours: 'ежедневно с 08:30 до 19:00',
-      hoursShort: '08:30–19:00, ежедневно',
+      hours: 'ежедневно с 07:30 до 18:00',
+      hoursShort: '07:30–18:00, ежедневно',
       format: 'Розница и опт, доставка по городу и области',
       currency: 'сом',
       country: 'Кыргызстан',
@@ -276,7 +279,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       consultantLink: 'Спросите онлайн-консультанта',
       imageAlt: 'Склад и торговый зал магазина строительных материалов Ормон-Хан в г. Балыкчы',
       stats: {
-        itemsLabel: 'позиций в 5 категориях',
+        itemsLabel: 'позиций в 9 категориях',
         formatTitle: 'Розница и опт',
         formatSubtitle: 'сниженные цены для бригад',
         deliveryTitle: 'Доставка',
@@ -323,7 +326,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       mixes: { name: 'Сухие строительные смеси', shortName: 'Сухие смеси' },
       finishing: { name: 'Отделочные материалы', shortName: 'Отделка' },
       paints: { name: 'Лаки и краски', shortName: 'Лаки и краски' },
-      tools: { name: 'Хозтовары и инструменты', shortName: 'Инструменты' },
+      tools: { name: 'Инструменты и крепёж', shortName: 'Инструменты' },
+      powertools: { name: 'Электроинструмент', shortName: 'Электроинструмент' },
+      plumbing: { name: 'Сантехника и трубы', shortName: 'Сантехника' },
+      electrical: { name: 'Электрика и освещение', shortName: 'Электрика' },
+      household: { name: 'Хозтовары', shortName: 'Хозтовары' },
     },
     contacts: {
       heading: 'Контакты и доставка',
@@ -331,7 +338,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         'Отпускаем материалы в розницу и оптом со склада в Балыкчы. Для строительных бригад и крупных объектов действуют индивидуальные оптовые условия.',
       addressLabel: 'Адрес',
       hoursLabel: 'Режим работы',
-      hoursValue: 'Ежедневно с 08:30 до 19:00',
+      hoursValue: 'Ежедневно с 07:30 до 18:00',
       phoneLabel: 'Телефон / WhatsApp',
       formatLabel: 'Формат и доставка',
       formatValue: 'Розница и опт',
@@ -348,7 +355,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     footer: {
       categoriesTitle: 'Категории',
       contactsTitle: 'Контакты',
-      hoursLine: 'Ежедневно: 08:30–19:00',
+      hoursLine: 'Ежедневно: 07:30–18:00',
       copyright: (year) => `© ${year} Магазин строительных материалов «Ормон-Хан»`,
     },
     cart: {
@@ -475,8 +482,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       landmark: 'Мамбеталиев көчөсү менен кесилиш',
       landmarkPrefix: 'Багыт',
       fullAddress: 'Балыкчы ш., Төлөмүш Океев көч., 70 (багыт: Мамбеталиев көчөсү менен кесилиш)',
-      hours: 'күн сайын саат 08:30дан 19:00гө чейин',
-      hoursShort: '08:30–19:00, күн сайын',
+      hours: 'күн сайын саат 07:30дан 18:00ге чейин',
+      hoursShort: '07:30–18:00, күн сайын',
       format: 'Чекене жана дүң сатуу, шаар жана облус боюнча жеткирүү',
       currency: 'сом',
       country: 'Кыргызстан',
@@ -504,7 +511,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       consultantLink: 'Онлайн-кеңешчиден сураңыз',
       imageAlt: 'Балыкчы шаарындагы Ормон-Хан курулуш материалдары дүкөнүнүн кампасы жана залы',
       stats: {
-        itemsLabel: 'товар 5 категорияда',
+        itemsLabel: 'товар 9 категорияда',
         formatTitle: 'Чекене жана дүң',
         formatSubtitle: 'усталар үчүн арзандатуулар',
         deliveryTitle: 'Жеткирүү',
@@ -551,7 +558,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       mixes: { name: 'Кургак курулуш аралашмалары', shortName: 'Кургак аралашма' },
       finishing: { name: 'Жасалгалоо материалдары', shortName: 'Жасалгалоо' },
       paints: { name: 'Лактар жана боёктор', shortName: 'Лак жана боёк' },
-      tools: { name: 'Чарба товарлары жана шаймандар', shortName: 'Шаймандар' },
+      tools: { name: 'Шаймандар жана бекиткичтер', shortName: 'Шаймандар' },
+      powertools: { name: 'Электр шаймандары', shortName: 'Электр шайман' },
+      plumbing: { name: 'Сантехника жана түтүктөр', shortName: 'Сантехника' },
+      electrical: { name: 'Электр жана жарык', shortName: 'Электр' },
+      household: { name: 'Чарба товарлары', shortName: 'Чарба товарлары' },
     },
     contacts: {
       heading: 'Байланыш жана жеткирүү',
@@ -559,7 +570,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         'Материалдарды Балыкчыдагы кампадан чекене жана дүң баада сатабыз. Курулуш бригадалары жана ири объекттер үчүн жеке дүң шарттар каралган.',
       addressLabel: 'Дарек',
       hoursLabel: 'Иштөө тартиби',
-      hoursValue: 'Күн сайын 08:30дан 19:00гө чейин',
+      hoursValue: 'Күн сайын 07:30дан 18:00ге чейин',
       phoneLabel: 'Телефон / WhatsApp',
       formatLabel: 'Формат жана жеткирүү',
       formatValue: 'Чекене жана дүң',
@@ -576,7 +587,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     footer: {
       categoriesTitle: 'Категориялар',
       contactsTitle: 'Байланыш',
-      hoursLine: 'Күн сайын: 08:30–19:00',
+      hoursLine: 'Күн сайын: 07:30–18:00',
       copyright: (year) => `© ${year} «Ормон-Хан» курулуш материалдары дүкөнү`,
     },
     cart: {
@@ -693,7 +704,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
 
   en: {
     meta: {
-      title: 'Ormon-Khan — Building Materials in Balykchy (Retail & Wholesale)',
+      title: 'Ormon-Khan — Building Materials in Balykchy | Retail, Wholesale, Delivery',
     },
     store: {
       name: 'Ormon-Khan',
@@ -703,8 +714,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       landmark: 'intersection with Mambetaliev St.',
       landmarkPrefix: 'Landmark',
       fullAddress: 'Balykchy, 70 Tolomush Okeev St. (landmark: Mambetaliev St. intersection)',
-      hours: 'daily from 08:30 to 19:00',
-      hoursShort: '08:30–19:00, daily',
+      hours: 'daily from 07:30 to 18:00',
+      hoursShort: '07:30–18:00, daily',
       format: 'Retail & wholesale, delivery across city & region',
       currency: 'KGS',
       country: 'Kyrgyzstan',
@@ -732,7 +743,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       consultantLink: 'Ask our online consultant',
       imageAlt: 'Warehouse and showroom of Ormon-Khan building materials store in Balykchy',
       stats: {
-        itemsLabel: 'items across 5 categories',
+        itemsLabel: 'items across 9 categories',
         formatTitle: 'Retail & Wholesale',
         formatSubtitle: 'discounted rates for crews',
         deliveryTitle: 'Delivery',
@@ -779,7 +790,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       mixes: { name: 'Dry Construction Mixes', shortName: 'Dry Mixes' },
       finishing: { name: 'Finishing Materials', shortName: 'Finishing' },
       paints: { name: 'Paints & Coatings', shortName: 'Paints' },
-      tools: { name: 'Tools & Hardware', shortName: 'Tools' },
+      tools: { name: 'Hand Tools & Fasteners', shortName: 'Tools' },
+      powertools: { name: 'Power Tools', shortName: 'Power Tools' },
+      plumbing: { name: 'Plumbing & Pipes', shortName: 'Plumbing' },
+      electrical: { name: 'Electrical & Lighting', shortName: 'Electrical' },
+      household: { name: 'Household Goods', shortName: 'Household' },
     },
     contacts: {
       heading: 'Contacts & Delivery',
@@ -787,7 +802,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         'We supply both retail and wholesale orders from our Balykchy warehouse. Custom wholesale pricing is available for contractors and large construction sites.',
       addressLabel: 'Address',
       hoursLabel: 'Working hours',
-      hoursValue: 'Daily from 08:30 to 19:00',
+      hoursValue: 'Daily from 07:30 to 18:00',
       phoneLabel: 'Phone / WhatsApp',
       formatLabel: 'Sales & Delivery',
       formatValue: 'Retail & Wholesale',
@@ -804,7 +819,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     footer: {
       categoriesTitle: 'Categories',
       contactsTitle: 'Contacts',
-      hoursLine: 'Daily: 08:30–19:00',
+      hoursLine: 'Daily: 07:30–18:00',
       copyright: (year) => `© ${year} Ormon-Khan Building Materials Store`,
     },
     cart: {

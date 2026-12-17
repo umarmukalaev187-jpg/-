@@ -4,6 +4,7 @@ import {
   CATEGORIES,
   CATALOG_PRODUCTS,
   CATEGORY_MAP,
+  PRODUCT_PHOTOS,
   type CategoryId,
   type Product,
 } from '../data/catalog';
@@ -57,6 +58,10 @@ export function CatalogSection({
       finishing: 0,
       paints: 0,
       tools: 0,
+      powertools: 0,
+      plumbing: 0,
+      electrical: 0,
+      household: 0,
     };
     for (const p of CATALOG_PRODUCTS) {
       counts[p.category] += 1;
@@ -322,6 +327,7 @@ export function CatalogSection({
                     type={product.visualType}
                     color={product.accentColor}
                     sku={product.sku}
+                    photo={PRODUCT_PHOTOS[product.id]}
                   />
 
                   <div className="flex flex-1 flex-col p-4">

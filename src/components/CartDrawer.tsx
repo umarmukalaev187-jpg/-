@@ -80,7 +80,11 @@ export function CartDrawer({
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setSubmittedOrder(null);
+      setFormError('');
+      return;
+    }
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -166,7 +170,20 @@ export function CartDrawer({
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      setCopied(false);
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        setCopied(ok);
+        if (ok) setTimeout(() => setCopied(false), 2000);
+      } catch {
+        setCopied(false);
+      }
     }
   };
 
@@ -546,6 +563,31 @@ export function CartDrawer({
                   {formatPrice(subtotal, t.store.currency)}
                 </span>
               </div>
+              {/* QR-код WhatsApp магазина (0700 200 987) — перед оплатой */}
+              <a
+                href="https://wa.me/996700200987"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 flex items-center gap-3 rounded-lg border border-zinc-200 bg-white p-2 transition-colors hover:border-[#25D366]"
+              >
+                <svg
+                  viewBox="0 0 29 29"
+                  shapeRendering="crispEdges"
+                  className="h-20 w-20 shrink-0"
+                  role="img"
+                  aria-label="QR-код WhatsApp +996 700 200 987"
+                >
+                  <path fill="#ffffff" d="M0 0h29v29H0z" />
+                  <path stroke="#111827" d="M2 2.5h7m1 0h1m1 0h3m1 0h1m1 0h1m1 0h7M2 3.5h1m5 0h1m1 0h1m2 0h2m2 0h1m2 0h1m5 0h1M2 4.5h1m1 0h3m1 0h1m1 0h1m2 0h1m1 0h3m2 0h1m1 0h3m1 0h1M2 5.5h1m1 0h3m1 0h1m2 0h2m1 0h1m1 0h1m1 0h1m1 0h1m1 0h3m1 0h1M2 6.5h1m1 0h3m1 0h1m1 0h1m3 0h3m1 0h1m1 0h1m1 0h3m1 0h1M2 7.5h1m5 0h1m5 0h1m1 0h2m2 0h1m5 0h1M2 8.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M11 9.5h3m2 0h2M2 10.5h1m2 0h6m1 0h4m1 0h1m1 0h1m2 0h1m1 0h3M4 11.5h1m4 0h4m1 0h5m2 0h5M4 12.5h3m1 0h1m1 0h1m1 0h4m1 0h1m1 0h3m1 0h1m2 0h1M2 13.5h1m1 0h4m3 0h3m2 0h1m1 0h1m1 0h2m1 0h4M2 14.5h1m3 0h1m1 0h1m1 0h2m1 0h2m2 0h1m1 0h2m5 0h1M2 15.5h2m7 0h1m4 0h1m5 0h1m2 0h1M2 16.5h4m1 0h3m2 0h6m1 0h1m2 0h5M2 17.5h1m1 0h1m6 0h1m1 0h1m2 0h2m3 0h1m1 0h2m1 0h1M2 18.5h1m1 0h1m2 0h2m2 0h1m4 0h1m1 0h5m1 0h2M10 19.5h1m2 0h3m2 0h1m3 0h1m1 0h2M2 20.5h7m1 0h4m4 0h1m1 0h1m1 0h1m3 0h1M2 21.5h1m5 0h1m1 0h1m3 0h1m1 0h1m1 0h1m3 0h1M2 22.5h1m1 0h3m1 0h1m1 0h1m1 0h1m1 0h9m2 0h1M2 23.5h1m1 0h3m1 0h1m1 0h1m1 0h1m3 0h5m5 0h1M2 24.5h1m1 0h3m1 0h1m2 0h1m2 0h1m1 0h1m2 0h1m2 0h5M2 25.5h1m5 0h1m3 0h1m3 0h1m4 0h2m1 0h3M2 26.5h7m1 0h1m1 0h1m2 0h2m1 0h1m1 0h1m2 0h1m2 0h1" />
+                </svg>
+                <span className="text-xs leading-snug text-zinc-600">
+                  <span className="block font-semibold text-[#1E2022]">
+                    {lang === 'en' ? 'Questions about payment? Scan the code' : lang === 'ky' ? 'Төлөм боюнча суроолор? Кодду сканерлеңиз' : 'Вопросы по оплате? Сканируйте код'}
+                  </span>
+                  {lang === 'en' ? 'and message us on WhatsApp: ' : lang === 'ky' ? 'жана WhatsApp аркылуу жазыңыз: ' : 'и напишите нам в WhatsApp: '}
+                  <span className="font-mono">0700 200 987</span>
+                </span>
+              </a>
               <p className="text-[11px] text-zinc-500">{t.cart.paymentNote}</p>
             </div>
 

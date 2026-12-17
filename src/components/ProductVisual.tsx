@@ -1,12 +1,43 @@
-import type { VisualType } from '../data/catalog';
+import { useState } from 'react';
+import type { ProductPhoto, VisualType } from '../data/catalog';
 
 interface ProductVisualProps {
   type: VisualType;
   color: string;
   sku: string;
+  photo?: ProductPhoto;
 }
 
-export function ProductVisual({ type, color, sku }: ProductVisualProps) {
+export function ProductVisual({ type, color, sku, photo }: ProductVisualProps) {
+  const [photoFailed, setPhotoFailed] = useState(false);
+
+  if (photo && !photoFailed) {
+    return (
+      <div className="relative h-44 w-full overflow-hidden bg-white select-none">
+        <img
+          src={photo.src}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setPhotoFailed(true)}
+          className="h-full w-full object-contain p-3 transition-transform duration-200 group-hover:scale-[1.03]"
+        />
+        <span className="absolute top-2 left-2 rounded bg-white/85 px-1.5 py-0.5 font-mono text-[11px] font-medium tracking-tight text-zinc-600 tabular-nums">
+          {sku}
+        </span>
+        <a
+          href={photo.link}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={'Фото: ' + photo.credit}
+          className="absolute right-1 bottom-1 max-w-[85%] truncate rounded bg-black/45 px-1.5 py-0.5 text-[9px] leading-tight text-white/90 hover:bg-black/65"
+        >
+          Фото: {photo.credit}
+        </a>
+      </div>
+    );
+  }
+
   return (
     <div className="relative flex h-44 w-full items-center justify-center overflow-hidden bg-[#F2F2EF] select-none">
       {/* Subtle architectural drafting grid */}

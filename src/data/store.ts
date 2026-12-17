@@ -5,8 +5,8 @@ export const STORE_INFO = {
   address: 'г. Балыкчы, ул. Толомуша Океева, 70',
   landmark: 'пересечение с ул. Мамбеталиева',
   fullAddress: 'г. Балыкчы, ул. Толомуша Океева, 70 (ориентир: пересечение с ул. Мамбеталиева)',
-  hours: 'ежедневно с 08:30 до 19:00',
-  hoursShort: '08:30–19:00, ежедневно',
+  hours: 'ежедневно с 07:30 до 18:00',
+  hoursShort: '07:30–18:00, ежедневно',
   phoneDisplay: '+996 700 200 987',
   phoneHref: 'tel:+996700200987',
   whatsappNumber: '996700200987',
@@ -22,5 +22,9 @@ export function buildWhatsAppUrl(message?: string): string {
 }
 
 export function formatPrice(amount: number, currency: string = STORE_INFO.currency): string {
+  // Цена 0 = «по запросу» (цена ещё не указана в каталоге)
+  if (!amount || amount <= 0) {
+    return currency === 'KGS' ? 'price on request' : 'по запросу';
+  }
   return `${Math.round(amount).toLocaleString('ru-RU')} ${currency}`;
 }

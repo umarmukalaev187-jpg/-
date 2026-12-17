@@ -113,7 +113,7 @@ export function Hero({ lang, onOpenChat }: HeroProps) {
           </div>
           <div className="pl-2 md:pl-6">
             <p className="font-display text-2xl font-bold text-[#1E2022] tabular-nums">
-              08:30–19:00
+              07:30–18:00
             </p>
             <p className="mt-0.5 text-xs text-zinc-500">{t.hero.stats.hoursSubtitle}</p>
           </div>

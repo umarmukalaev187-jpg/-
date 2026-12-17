@@ -1,9 +1,117 @@
-import { ExternalLink, MessageCircle, Phone } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  APILoadingStatus,
+  APIProvider,
+  AdvancedMarker,
+  InfoWindow,
+  Map as GoogleMap,
+  Pin,
+  useAdvancedMarkerRef,
+  useApiLoadingStatus,
+} from '@vis.gl/react-google-maps';
+import { ExternalLink, MapPin, MessageCircle, Phone } from 'lucide-react';
 import { STORE_INFO, buildWhatsAppUrl } from '../data/store';
 import { TRANSLATIONS, type Language } from '../i18n/translations';
 
 interface ContactsSectionProps {
   lang: Language;
+}
+
+interface StoreLocationData {
+  lat: number;
+  lng: number;
+  placeId: string;
+  displayName: string;
+  formattedAddress: string;
+}
+
+function StoreMapContent({
+  location,
+  lang,
+  googleMapsUrl,
+}: {
+  location: StoreLocationData;
+  lang: Language;
+  googleMapsUrl: string;
+}) {
+  const t = TRANSLATIONS[lang];
+  const loadingStatus = useApiLoadingStatus();
+  const [markerRef, marker] = useAdvancedMarkerRef();
+  const [infoOpen, setInfoOpen] = useState(true);
+
+  const handleToggleInfo = useCallback(() => {
+    setInfoOpen((prev) => !prev);
+  }, []);
+
+  if (
+    loadingStatus === APILoadingStatus.AUTH_FAILURE ||
+    loadingStatus === APILoadingStatus.FAILED
+  ) {
+    return (
+      <div className="flex h-full min-h-[360px] flex-col items-center justify-center p-6 text-center">
+        <MapPin className="mb-2.5 h-6 w-6 text-[#E85D04]" aria-hidden="true" />
+        <p className="font-display text-base font-bold text-[#1E2022]">
+          {t.store.address}
+        </p>
+        <p className="mt-1 text-xs text-zinc-500">
+          {t.store.landmarkPrefix}: {t.store.landmark}
+        </p>
+        <a
+          href={googleMapsUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#1E2022] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#32363A]"
+        >
+          <span>{t.contacts.openGoogleMaps}</span>
+          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+        </a>
+      </div>
+    );
+  }
+
+  const position = { lat: location.lat, lng: location.lng };
+
+  return (
+    <GoogleMap
+      defaultCenter={position}
+      defaultZoom={16}
+      mapId="DEMO_MAP_ID"
+      gestureHandling="cooperative"
+      internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
+      style={{ width: '100%', height: '100%' }}
+      className="h-full min-h-[360px] w-full"
+    >
+      <AdvancedMarker
+        ref={markerRef}
+        position={position}
+        onClick={handleToggleInfo}
+        title={t.store.name}
+      >
+        <Pin background="#E85D04" borderColor="#1E2022" glyphColor="#FFFFFF" />
+      </AdvancedMarker>
+
+      {infoOpen && marker && (
+        <InfoWindow anchor={marker} onCloseClick={() => setInfoOpen(false)}>
+          <div className="max-w-[220px] p-0.5 text-left text-[#1E2022]">
+            <p className="font-display text-sm font-bold">{t.store.name}</p>
+            <p className="mt-0.5 text-xs text-zinc-600">{t.store.address}</p>
+            <p className="mt-1 text-[11px] text-zinc-500 tabular-nums">
+              {t.store.hoursShort}
+            </p>
+            <a
+              href={googleMapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#E85D04] hover:text-[#CF5103]"
+            >
+              <span>{t.contacts.openGoogleMaps}</span>
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            </a>
+          </div>
+        </InfoWindow>
+      )}
+    </GoogleMap>
+  );
 }
 
 export function ContactsSection({ lang }: ContactsSectionProps) {
@@ -12,19 +120,58 @@ export function ContactsSection({ lang }: ContactsSectionProps) {
   const mapQuery = 'г. Балыкчы, улица Толомуша Океева, 70';
   const mapLang = lang === 'en' ? 'en' : lang === 'ky' ? 'ky' : 'ru';
 
-  const googleMapsUrl =
-    'https://www.google.com/maps/search/?api=1&query=' +
-    encodeURIComponent(mapQuery);
+  const [storeLocation, setStoreLocation] = useState<StoreLocationData | null>(null);
+  const [locationLoading, setLocationLoading] = useState(Boolean(mapsApiKey));
+  const [locationError, setLocationError] = useState(false);
 
-  const embedUrl = mapsApiKey
-    ? `https://www.google.com/maps/embed/v1/place?${new URLSearchParams({
-        key: mapsApiKey,
-        q: mapQuery,
-        zoom: '16',
-        language: mapLang,
-        region: 'KG',
-      }).toString()}`
-    : null;
+  useEffect(() => {
+    if (!mapsApiKey) {
+      setLocationLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLocationLoading(true);
+    setLocationError(false);
+
+    fetch('/api/store-location')
+      .then(async (res) => {
+        const data = (await res.json().catch(() => ({}))) as StoreLocationData & {
+          quotaExceeded?: boolean;
+          error?: string;
+        };
+        if (res.status === 429 || data.quotaExceeded) {
+          window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+          throw new Error(data.error || 'Quota exceeded');
+        }
+        if (!res.ok || typeof data.lat !== 'number' || typeof data.lng !== 'number') {
+          throw new Error(data.error || `HTTP ${res.status}`);
+        }
+        if (!cancelled) {
+          setStoreLocation(data);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLocationError(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLocationLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mapsApiKey]);
+
+  const googleMapsUrl = storeLocation
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+        `${storeLocation.lat},${storeLocation.lng}`
+      )}${storeLocation.placeId ? `&query_place_id=${encodeURIComponent(storeLocation.placeId)}` : ''}`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`;
 
   return (
     <section id="contacts" className="border-t border-zinc-200 bg-white py-14 sm:py-16">
@@ -102,29 +249,45 @@ export function ContactsSection({ lang }: ContactsSectionProps) {
             </div>
           </div>
 
-          {/* Right: Interactive Google Maps Embed API Iframe */}
+          {/* Right: Interactive Google Maps (@vis.gl/react-google-maps) */}
           <div className="flex flex-col justify-between overflow-hidden rounded-xl border border-zinc-200 bg-[#F7F7F5] lg:col-span-6">
-            <div className="relative min-h-[340px] flex-1 bg-zinc-100">
-              {embedUrl ? (
-                <iframe
-                  title={t.contacts.mapTitle}
-                  src={embedUrl}
-                  width="100%"
-                  height="100%"
-                  style={{ border: 0 }}
-                  loading="lazy"
-                  referrerPolicy="strict-origin-when-cross-origin"
-                  allowFullScreen
-                  className="absolute inset-0 h-full min-h-[340px] w-full"
-                />
+            <div className="relative h-[360px] w-full flex-1 bg-zinc-100 lg:h-full lg:min-h-[380px]">
+              {mapsApiKey && storeLocation ? (
+                <APIProvider
+                  apiKey={mapsApiKey}
+                  language={mapLang}
+                  region="KG"
+                >
+                  <StoreMapContent
+                    location={storeLocation}
+                    lang={lang}
+                    googleMapsUrl={googleMapsUrl}
+                  />
+                </APIProvider>
+              ) : locationLoading ? (
+                <div className="flex h-full min-h-[360px] items-center justify-center p-6 text-center text-sm text-zinc-500">
+                  <span>{t.contacts.mapCaption}...</span>
+                </div>
               ) : (
-                <div className="flex h-full min-h-[340px] flex-col items-center justify-center p-6 text-center">
+                <div className="flex h-full min-h-[360px] flex-col items-center justify-center p-6 text-center">
+                  <MapPin className="mb-2.5 h-6 w-6 text-[#E85D04]" aria-hidden="true" />
                   <p className="font-display text-base font-bold text-[#1E2022]">
                     {t.store.address}
                   </p>
                   <p className="mt-1 text-xs text-zinc-500">
                     {t.store.landmarkPrefix}: {t.store.landmark}
                   </p>
+                  {(locationError || !mapsApiKey) && (
+                    <a
+                      href={googleMapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#1E2022] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#32363A]"
+                    >
+                      <span>{t.contacts.openGoogleMaps}</span>
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    </a>
+                  )}
                 </div>
               )}
             </div>

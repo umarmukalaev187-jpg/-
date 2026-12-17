@@ -41,6 +41,8 @@ export function ChatWidget({ lang, isOpen, onToggle, onClose }: ChatWidgetProps)
   const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const activeControllerRef = useRef<AbortController | null>(null);
+  const resetSeqRef = useRef(0);
 
   // Keep welcome message synced with active UI language when no user turn yet
   useEffect(() => {
@@ -51,6 +53,12 @@ export function ChatWidget({ lang, isOpen, onToggle, onClose }: ChatWidgetProps)
       return prev;
     });
   }, [lang]);
+
+  useEffect(() => {
+    return () => {
+      activeControllerRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (isOpen && listRef.current) {
@@ -74,9 +82,150 @@ export function ChatWidget({ lang, isOpen, onToggle, onClose }: ChatWidgetProps)
     return () => window.removeEventListener('keydown', handleKey);
   }, [isOpen, onClose]);
 
+  const fetchJsonReply = async (
+    payload: Array<{ role: 'user' | 'model'; text: string }>,
+    signal: AbortSignal
+  ): Promise<string> => {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: payload, stream: false, lang }),
+      signal,
+    });
+
+    const rawTextBody = await res.text();
+    let data: { reply?: string; error?: string } = {};
+    try {
+      data = JSON.parse(rawTextBody) as { reply?: string; error?: string };
+    } catch {
+      throw new Error(t.chat.fallbackErr(STORE_INFO.phoneDisplay));
+    }
+
+    if (!res.ok || !data.reply?.trim()) {
+      throw new Error(data.error || t.chat.fallbackErr(STORE_INFO.phoneDisplay));
+    }
+
+    return data.reply.trim();
+  };
+
+  const fetchStreamOrJson = async (
+    payload: Array<{ role: 'user' | 'model'; text: string }>,
+    assistantId: string,
+    signal: AbortSignal,
+    requestSeq: number
+  ): Promise<void> => {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: payload, stream: true, lang }),
+      signal,
+    });
+
+    const contentType = res.headers.get('content-type') || '';
+
+    if (!res.ok) {
+      const rawErr = await res.text();
+      let errMessage = t.chat.fallbackErr(STORE_INFO.phoneDisplay);
+      try {
+        const parsed = JSON.parse(rawErr) as { error?: string };
+        if (parsed?.error) errMessage = parsed.error;
+      } catch {
+        // Non-JSON error response
+      }
+      throw new Error(errMessage);
+    }
+
+    if (contentType.includes('text/event-stream') && res.body) {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let accumulated = '';
+      let createdBubble = false;
+
+      const processLine = (rawLine: string) => {
+        const cleaned = rawLine.trim();
+        if (!cleaned.startsWith('data:')) return;
+        const dataPart = cleaned.slice(5).trim();
+        if (!dataPart || dataPart === '[DONE]') return;
+
+        let event: { delta?: string; error?: string };
+        try {
+          event = JSON.parse(dataPart) as { delta?: string; error?: string };
+        } catch {
+          return;
+        }
+
+        if (event.error) {
+          throw new Error(event.error);
+        }
+
+        if (event.delta && requestSeq === resetSeqRef.current) {
+          accumulated += event.delta;
+          if (!createdBubble) {
+            createdBubble = true;
+            setMessages((prev) => [
+              ...prev,
+              { id: assistantId, role: 'model', text: accumulated },
+            ]);
+          } else {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === assistantId ? { ...m, text: accumulated } : m))
+            );
+          }
+        }
+      };
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          buffer += decoder.decode();
+          if (buffer.trim()) {
+            for (const trailingLine of buffer.split('\n')) {
+              processLine(trailingLine);
+            }
+          }
+          break;
+        }
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+        for (const line of lines) {
+          processLine(line);
+        }
+      }
+
+      if (!accumulated.trim()) {
+        throw new Error(t.chat.fallbackErr(STORE_INFO.phoneDisplay));
+      }
+      return;
+    }
+
+    const rawTextBody = await res.text();
+    let data: { reply?: string; error?: string } = {};
+    try {
+      data = JSON.parse(rawTextBody) as { reply?: string; error?: string };
+    } catch {
+      throw new Error(t.chat.fallbackErr(STORE_INFO.phoneDisplay));
+    }
+
+    if (!data.reply?.trim()) {
+      throw new Error(data.error || t.chat.fallbackErr(STORE_INFO.phoneDisplay));
+    }
+
+    if (requestSeq === resetSeqRef.current) {
+      setMessages((prev) => [
+        ...prev,
+        { id: assistantId, role: 'model', text: data.reply!.trim() },
+      ]);
+    }
+  };
+
   const sendMessage = async (rawText: string, options?: { skipUserAppend?: boolean }) => {
     const trimmed = rawText.trim();
     if (!trimmed || isLoading) return;
+
+    const requestSeq = resetSeqRef.current;
 
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
@@ -94,109 +243,62 @@ export function ChatWidget({ lang, isOpen, onToggle, onClose }: ChatWidgetProps)
     setIsLoading(true);
 
     const assistantId = `m-${Date.now()}`;
+    const payload = nextMessages
+      .filter((m) => m.id !== 'welcome' && m.text.trim().length > 0)
+      .map((m) => ({ role: m.role, text: m.text }));
+
+    // Ensure payload always ends with the user's prompt on retries
+    while (payload.length > 0 && payload[payload.length - 1].role !== 'user') {
+      payload.pop();
+    }
+
+    const streamController = new AbortController();
+    activeControllerRef.current = streamController;
+    const streamTimeoutId = window.setTimeout(() => streamController.abort(), 22000);
 
     try {
-      const payload = nextMessages
-        .filter((m) => m.id !== 'welcome' && m.text.trim().length > 0)
-        .map((m) => ({ role: m.role, text: m.text }));
+      try {
+        await fetchStreamOrJson(payload, assistantId, streamController.signal, requestSeq);
+      } catch (streamErr: unknown) {
+        window.clearTimeout(streamTimeoutId);
+        if (requestSeq !== resetSeqRef.current) return;
 
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: payload, stream: true, lang }),
-      });
+        // Clean up any partial streamed bubble before falling back to non-streaming JSON
+        setMessages((prev) => prev.filter((m) => m.id !== assistantId));
 
-      const contentType = res.headers.get('content-type') || '';
+        console.warn('[ChatWidget] Streaming failed, falling back to JSON mode:', streamErr);
 
-      if (!res.ok) {
-        const rawErr = await res.text();
-        let errMessage = t.chat.fallbackErr(STORE_INFO.phoneDisplay);
+        const jsonController = new AbortController();
+        activeControllerRef.current = jsonController;
+        const jsonTimeoutId = window.setTimeout(() => jsonController.abort(), 20000);
+
         try {
-          const parsed = JSON.parse(rawErr) as { error?: string };
-          if (parsed?.error) errMessage = parsed.error;
-        } catch {
-          // Non-JSON error response
-        }
-        throw new Error(errMessage);
-      }
-
-      if (contentType.includes('text/event-stream') && res.body) {
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        let accumulated = '';
-        let createdBubble = false;
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-
-          const lines = buffer.split('\n');
-          buffer = lines.pop() ?? '';
-
-          for (const line of lines) {
-            const cleaned = line.trim();
-            if (!cleaned.startsWith('data:')) continue;
-            const dataPart = cleaned.slice(5).trim();
-            if (!dataPart || dataPart === '[DONE]') continue;
-
-            try {
-              const event = JSON.parse(dataPart) as { delta?: string; error?: string };
-              if (event.error) {
-                throw new Error(event.error);
-              }
-              if (event.delta) {
-                accumulated += event.delta;
-                if (!createdBubble) {
-                  createdBubble = true;
-                  setMessages((prev) => [
-                    ...prev,
-                    { id: assistantId, role: 'model', text: accumulated },
-                  ]);
-                } else {
-                  setMessages((prev) =>
-                    prev.map((m) => (m.id === assistantId ? { ...m, text: accumulated } : m))
-                  );
-                }
-              }
-            } catch (parseErr) {
-              if (parseErr instanceof SyntaxError) {
-                continue;
-              }
-              throw parseErr;
-            }
+          const reply = await fetchJsonReply(payload, jsonController.signal);
+          if (requestSeq === resetSeqRef.current) {
+            setMessages((prev) => [
+              ...prev,
+              { id: assistantId, role: 'model', text: reply },
+            ]);
           }
+        } finally {
+          window.clearTimeout(jsonTimeoutId);
         }
-
-        if (!accumulated.trim()) {
-          throw new Error(t.chat.fallbackErr(STORE_INFO.phoneDisplay));
-        }
-      } else {
-        const rawTextBody = await res.text();
-        let data: { reply?: string; error?: string } = {};
-        try {
-          data = JSON.parse(rawTextBody) as { reply?: string; error?: string };
-        } catch {
-          throw new Error(t.chat.fallbackErr(STORE_INFO.phoneDisplay));
-        }
-
-        if (!data.reply) {
-          throw new Error(data.error || t.chat.fallbackErr(STORE_INFO.phoneDisplay));
-        }
-
-        setMessages((prev) => [
-          ...prev,
-          { id: assistantId, role: 'model', text: data.reply! },
-        ]);
       }
     } catch (err: unknown) {
+      if (requestSeq !== resetSeqRef.current) return;
+      setMessages((prev) => prev.filter((m) => m.id !== assistantId));
       const msg =
-        err instanceof Error ? err.message : t.chat.fallbackErr(STORE_INFO.phoneDisplay);
+        err instanceof Error && err.name !== 'AbortError'
+          ? err.message
+          : t.chat.fallbackErr(STORE_INFO.phoneDisplay);
       setError(msg);
       setLastFailedPrompt(trimmed);
     } finally {
-      setIsLoading(false);
+      window.clearTimeout(streamTimeoutId);
+      activeControllerRef.current = null;
+      if (requestSeq === resetSeqRef.current) {
+        setIsLoading(false);
+      }
     }
   };
 
@@ -206,17 +308,21 @@ export function ChatWidget({ lang, isOpen, onToggle, onClose }: ChatWidgetProps)
   };
 
   const handleReset = () => {
+    resetSeqRef.current += 1;
+    activeControllerRef.current?.abort();
+    activeControllerRef.current = null;
     setMessages([{ id: 'welcome', role: 'model', text: t.chat.welcome }]);
     setError(null);
     setLastFailedPrompt(null);
     setInput('');
+    setIsLoading(false);
   };
 
   const hasAssistantStreamingBubble =
     isLoading && messages[messages.length - 1]?.role === 'model';
 
   return (
-    <div className="fixed right-4 bottom-4 z-40 sm:right-6 sm:bottom-6">
+    <div className="fixed right-4 bottom-4 z-[45] sm:right-6 sm:bottom-6">
       {isOpen ? (
         <section
           aria-label={t.chat.widgetAria}
