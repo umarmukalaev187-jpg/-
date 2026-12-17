@@ -10,6 +10,8 @@ export const STORE_INFO = {
   phoneDisplay: '+996 700 200 987',
   phoneHref: 'tel:+996700200987',
   whatsappNumber: '996700200987',
+  instagramHandle: '@ormon_xan_',
+  instagramUrl: 'https://www.instagram.com/ormon_xan_/',
   format: 'Розница и опт, доставка по городу и области',
   currency: 'сом',
   heroImage: '/src/assets/images/hero_building_warehouse_1796656573555.jpg',

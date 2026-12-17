@@ -218,6 +218,20 @@ export function ContactsSection({ lang }: ContactsSectionProps) {
                 </div>
 
                 <div className="grid grid-cols-1 gap-1 py-4 sm:grid-cols-3 sm:gap-4">
+                  <dt className="font-medium text-zinc-500">Instagram</dt>
+                  <dd className="sm:col-span-2">
+                    <a
+                      href={STORE_INFO.instagramUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-[#1E2022] transition-colors hover:text-[#E85D04]"
+                    >
+                      {STORE_INFO.instagramHandle}
+                    </a>
+                  </dd>
+                </div>
+
+                <div className="grid grid-cols-1 gap-1 py-4 sm:grid-cols-3 sm:gap-4">
                   <dt className="font-medium text-zinc-500">{t.contacts.formatLabel}</dt>
                   <dd className="text-[#1E2022] sm:col-span-2">
                     <p className="font-medium">{t.contacts.formatValue}</p>
@@ -245,6 +259,15 @@ export function ContactsSection({ lang }: ContactsSectionProps) {
               >
                 <MessageCircle className="h-4 w-4" aria-hidden="true" />
                 <span>{t.contacts.whatsappBtn}</span>
+              </a>
+              <a
+                href={STORE_INFO.instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-11 items-center gap-2 rounded-lg bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] px-5 text-sm font-semibold whitespace-nowrap text-white transition-opacity hover:opacity-90"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-4 w-4"><rect x="2" y="2" width="20" height="20" rx="5" ry="5" /><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" /><line x1="17.5" y1="6.5" x2="17.51" y2="6.5" /></svg>
+                <span>Instagram</span>
               </a>
             </div>
           </div>

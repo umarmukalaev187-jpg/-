@@ -65,6 +65,15 @@ export function Footer({ lang, onSelectCategory }: FooterProps) {
                   className="text-[#E85D04] hover:underline"
                 >
                   WhatsApp
+                </a>{' '}
+                ·{' '}
+                <a
+                  href={STORE_INFO.instagramUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#E85D04] hover:underline"
+                >
+                  Instagram
                 </a>
               </li>
             </ul>
