@@ -1,4 +1,5 @@
 import { CATEGORIES, type CategoryId } from '../data/catalog';
+import { categoryPath } from '../data/categoryPages';
 import { STORE_INFO, buildWhatsAppUrl } from '../data/store';
 import { TRANSLATIONS, type Language } from '../i18n/translations';
 
@@ -34,8 +35,14 @@ export function Footer({ lang, onSelectCategory }: FooterProps) {
               {CATEGORIES.map((cat) => (
                 <li key={cat.id}>
                   <a
-                    href="#catalog"
-                    onClick={() => onSelectCategory(cat.id)}
+                    href={categoryPath(cat.id)}
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                        return;
+                      }
+                      e.preventDefault();
+                      onSelectCategory(cat.id);
+                    }}
                     className="transition-colors hover:text-white"
                   >
                     {t.categories[cat.id].name}

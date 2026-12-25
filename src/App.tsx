@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CATALOG_PRODUCTS, type CategoryId } from './data/catalog';
+import { CATEGORY_PAGES, categoryFromPath, categoryPath } from './data/categoryPages';
 import { TRANSLATIONS, type Language } from './i18n/translations';
 import { Header, type PriceMode } from './components/Header';
 import { Hero } from './components/Hero';
@@ -47,7 +48,9 @@ function loadInitialCart(): Record<string, number> {
 export default function App() {
   const [lang, setLang] = useState<Language>(loadInitialLang);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<CategoryId | 'all'>('all');
+  const [selectedCategory, setSelectedCategory] = useState<CategoryId | 'all'>(() =>
+    categoryFromPath(window.location.pathname)
+  );
   const [priceMode, setPriceMode] = useState<PriceMode>('retail');
   const [cart, setCart] = useState<Record<string, number>>(loadInitialCart);
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -61,14 +64,40 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const handlePopState = () => {
+      setSelectedCategory(categoryFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
     document.documentElement.lang = lang;
-    document.title = TRANSLATIONS[lang].meta.title;
+    const t = TRANSLATIONS[lang];
+    if (selectedCategory === 'all') {
+      document.title = t.meta.title;
+    } else if (lang === 'ru') {
+      const page = CATEGORY_PAGES.find((p) => p.id === selectedCategory);
+      document.title = page ? page.title : t.meta.title;
+    } else {
+      document.title = `${t.categories[selectedCategory].name} | ${t.store.name}`;
+    }
+
+    const canonicalHref = `${window.location.origin}${categoryPath(selectedCategory)}`;
+    let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.rel = 'canonical';
+      document.head.appendChild(canonical);
+    }
+    canonical.href = canonicalHref;
+
     try {
       window.localStorage.setItem(LANG_STORAGE_KEY, lang);
     } catch {
       // Ignore storage errors
     }
-  }, [lang]);
+  }, [lang, selectedCategory]);
 
   useEffect(() => {
     try {
@@ -154,6 +183,15 @@ export default function App() {
     setSearchQuery(value);
   };
 
+  const handleSelectCategory = (cat: CategoryId | 'all') => {
+    setSelectedCategory(cat);
+    const nextPath = categoryPath(cat);
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState(null, '', nextPath);
+    }
+    document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
   return (
     <div className="store-bg flex min-h-screen flex-col text-[#1E2022]">
       {mapsQuotaExceeded && (
@@ -188,12 +226,14 @@ export default function App() {
       <WeatherTicker lang={lang} />
 
       <main className="flex-1">
-        <Hero lang={lang} onOpenChat={() => setIsChatOpen(true)} />
+        {selectedCategory === 'all' && (
+          <Hero lang={lang} onOpenChat={() => setIsChatOpen(true)} />
+        )}
 
         <CatalogSection
           lang={lang}
           selectedCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
+          onSelectCategory={handleSelectCategory}
           searchQuery={searchQuery}
           onClearSearch={() => setSearchQuery('')}
           priceMode={priceMode}
@@ -206,7 +246,7 @@ export default function App() {
         <ContactsSection lang={lang} />
       </main>
 
-      <Footer lang={lang} onSelectCategory={setSelectedCategory} />
+      <Footer lang={lang} onSelectCategory={handleSelectCategory} />
 
       <CartDrawer
         lang={lang}

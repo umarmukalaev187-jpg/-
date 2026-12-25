@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type MouseEvent } from 'react';
 import { Minus, Plus, RotateCcw, Info } from 'lucide-react';
 import {
   CATEGORIES,
@@ -8,6 +8,7 @@ import {
   type CategoryId,
   type Product,
 } from '../data/catalog';
+import { CATEGORY_PAGES, categoryPath } from '../data/categoryPages';
 import { formatPrice } from '../data/store';
 import {
   TRANSLATIONS,
@@ -106,25 +107,58 @@ export function CatalogSection({
       ? t.catalog.allCategoryName
       : t.categories[selectedCategory].name;
 
+  const activeCategoryPage =
+    selectedCategory === 'all'
+      ? undefined
+      : CATEGORY_PAGES.find((p) => p.id === selectedCategory);
+
+  const handleCategoryLinkClick = (
+    e: MouseEvent<HTMLAnchorElement>,
+    target: CategoryId | 'all'
+  ) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
+    e.preventDefault();
+    onSelectCategory(target);
+  };
+
   return (
     <section id="catalog" className="py-12 sm:py-16">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Section Heading */}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="font-display text-2xl font-extrabold tracking-tight text-[#1E2022] sm:text-3xl">
-              {t.catalog.heading}
-            </h2>
-            <p className="mt-1 text-sm text-zinc-600">{t.catalog.subheading}</p>
+            {selectedCategory === 'all' ? (
+              <>
+                <h2 className="font-display text-2xl font-extrabold tracking-tight text-[#1E2022] sm:text-3xl">
+                  {t.catalog.heading}
+                </h2>
+                <p className="mt-1 text-sm text-zinc-600">{t.catalog.subheading}</p>
+              </>
+            ) : (
+              <>
+                <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#1E2022] sm:text-3xl">
+                  {lang === 'ru' && activeCategoryPage
+                    ? activeCategoryPage.h1
+                    : t.categories[selectedCategory].name}
+                </h1>
+                <p className="mt-1 text-sm text-zinc-600">
+                  {lang === 'ru' && activeCategoryPage
+                    ? activeCategoryPage.intro
+                    : t.catalog.subheading}
+                </p>
+              </>
+            )}
           </div>
           {selectedCategory !== 'all' && (
-            <button
-              type="button"
-              onClick={() => onSelectCategory('all')}
+            <a
+              href={categoryPath('all')}
+              onClick={(e) => handleCategoryLinkClick(e, 'all')}
               className="cursor-pointer text-sm font-semibold text-[#E85D04] underline decoration-[#E85D04]/40 underline-offset-4 hover:text-[#CF5103]"
             >
               {t.catalog.showAll(CATALOG_PRODUCTS.length)}
-            </button>
+            </a>
           )}
         </div>
 
@@ -132,12 +166,13 @@ export function CatalogSection({
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
           {CATEGORIES.map((cat) => {
             const isActive = selectedCategory === cat.id;
+            const target = isActive ? 'all' : cat.id;
             const catTr = t.categories[cat.id];
             return (
-              <button
+              <a
                 key={cat.id}
-                type="button"
-                onClick={() => onSelectCategory(isActive ? 'all' : cat.id)}
+                href={categoryPath(target)}
+                onClick={(e) => handleCategoryLinkClick(e, target)}
                 className={`group flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-white text-left transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85D04] ${
                   isActive
                     ? 'border-[#E85D04] ring-1 ring-[#E85D04]'
@@ -173,7 +208,7 @@ export function CatalogSection({
                     {t.catalog.positionsShort(categoryCounts[cat.id])}
                   </span>
                 </div>
-              </button>
+              </a>
             );
           })}
         </div>
@@ -181,9 +216,9 @@ export function CatalogSection({
         {/* Category Tabs + Toolbar */}
         <div className="mt-8 flex flex-col gap-4 border-y border-zinc-200 py-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => onSelectCategory('all')}
+            <a
+              href={categoryPath('all')}
+              onClick={(e) => handleCategoryLinkClick(e, 'all')}
               className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                 selectedCategory === 'all'
                   ? 'bg-[#1E2022] text-white'
@@ -191,12 +226,12 @@ export function CatalogSection({
               }`}
             >
               {t.catalog.allTab(CATALOG_PRODUCTS.length)}
-            </button>
+            </a>
             {CATEGORIES.map((cat) => (
-              <button
+              <a
                 key={cat.id}
-                type="button"
-                onClick={() => onSelectCategory(cat.id)}
+                href={categoryPath(cat.id)}
+                onClick={(e) => handleCategoryLinkClick(e, cat.id)}
                 className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                   selectedCategory === cat.id
                     ? 'bg-[#1E2022] text-white'
@@ -204,7 +239,7 @@ export function CatalogSection({
                 }`}
               >
                 {t.categories[cat.id].shortName}
-              </button>
+              </a>
             ))}
           </div>
 

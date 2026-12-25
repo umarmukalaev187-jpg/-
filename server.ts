@@ -1,9 +1,11 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { CATALOG_PRODUCTS, CATEGORY_MAP } from './src/data/catalog.ts';
+import { CATEGORY_PAGES, renderCategoryHtml, renderSitemap } from './src/data/categoryPages.ts';
 import { STORE_INFO } from './src/data/store.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -666,16 +668,24 @@ async function createServer() {
 
   app.get('/sitemap.xml', (req, res) => {
     const today = new Date().toISOString().slice(0, 10);
-    res.type('application/xml').send(
-      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url>\n    <loc>${siteOrigin(req)}/</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>1.0</priority>\n  </url>\n</urlset>\n`,
-    );
+    res.type('application/xml').send(renderSitemap(siteOrigin(req), today));
   });
 
   if (isProduction) {
     const distPath = path.resolve(__dirname, 'dist');
+    const indexPath = path.join(distPath, 'index.html');
+    const indexHtml = fs.readFileSync(indexPath, 'utf-8');
     app.use(express.static(distPath));
+    app.get('/catalog/:slug', (req, res) => {
+      const page = CATEGORY_PAGES.find((p) => p.slug === req.params.slug);
+      if (!page) {
+        res.status(404).type('html').send(indexHtml);
+        return;
+      }
+      res.type('html').send(renderCategoryHtml(indexHtml, page, siteOrigin(req)));
+    });
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+      res.sendFile(indexPath);
     });
   } else {
     const { createServer: createViteServer } = await import('vite');
