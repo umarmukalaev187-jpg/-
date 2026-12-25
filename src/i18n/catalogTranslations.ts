@@ -9,6 +9,18 @@ interface ProductTranslation {
 }
 
 const PRODUCT_TRANSLATIONS: Record<string, { ky: ProductTranslation; en: ProductTranslation }> = {
+  cement: {
+    ky: {
+      name: 'Цемент',
+      spec: 'Каптарда, маркасын жана салмагын тактаңыз',
+      minWholesale: 'көлөмүн тактаңыз',
+    },
+    en: {
+      name: 'Cement',
+      spec: 'In bags, please ask about grade and weight',
+      minWholesale: 'ask for volume',
+    },
+  },
   'cem-400': {
     ky: {
       name: 'Цемент М400 (50 кг)',
