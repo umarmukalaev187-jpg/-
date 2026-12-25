@@ -699,6 +699,24 @@ async function createServer() {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Ормон-Хан server running on http://0.0.0.0:${PORT}`);
   });
+
+  // Бесплатный Render усыпляет сайт после 15 минут без запросов.
+  // Раз в 10 минут обращаемся к своему публичному адресу, чтобы он не засыпал.
+  // RENDER_EXTERNAL_URL есть только на Render, в других местах это не работает.
+  const publicUrl = process.env.RENDER_EXTERNAL_URL;
+  if (publicUrl) {
+    setInterval(async () => {
+      try {
+        const response = await fetch(`${publicUrl}/api/health?keepalive=1`, {
+          signal: AbortSignal.timeout(30_000),
+        });
+        await response.text();
+        console.log(`[keep-alive] ${response.status}`);
+      } catch (err: unknown) {
+        console.warn('[keep-alive]', err instanceof Error ? err.message : err);
+      }
+    }, 10 * 60 * 1000);
+  }
 }
 
 createServer().catch((err) => {
