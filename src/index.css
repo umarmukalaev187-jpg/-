@@ -81,11 +81,81 @@
 }
 
 
-/* Фон магазина: тёплый песочный тон с лёгкой сеткой, как на чертеже */
+/* Зимний фон магазина: морозное небо и заснеженные горы */
 .store-bg {
-  background-color: #EFE9DF;
+  position: relative;
+  isolation: isolate;
+  background-color: #DCEAF4;
+}
+
+.store-bg::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   background-image:
-    linear-gradient(rgba(120, 96, 60, 0.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(120, 96, 60, 0.07) 1px, transparent 1px);
-  background-size: 28px 28px;
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 320' preserveAspectRatio='none'%3E%3Cpath fill='%23F7FBFE' d='M0 320V240C200 180 380 270 620 235S1040 190 1200 230S1380 245 1440 220V320Z'/%3E%3Cpath fill='%23FFFFFF' d='M0 320V285C260 245 480 305 760 275S1240 260 1440 285V320Z'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 320' preserveAspectRatio='none'%3E%3Cpath fill='%23B4CEE2' d='M0 320V190L160 90L290 180L450 50L620 190L760 110L900 200L1080 40L1250 180L1350 120L1440 180V320Z'/%3E%3Cpath fill='%23F8FBFD' d='M160 90L108 122L140 118L162 134L184 116L212 126ZM450 50L382 109L420 100L448 124L478 98L526 113ZM760 110L710 139L742 136L764 148L786 134L812 143ZM1080 40L1002 109L1046 98L1078 126L1112 96L1166 111ZM1350 120L1310 144L1338 141L1352 151L1370 140L1384 143Z'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, #C6DDED 0%, #DCEAF4 55%, #EDF5FA 100%);
+  background-repeat: no-repeat;
+  background-position: bottom, bottom, center;
+  background-size: 100% 24vh, 100% 46vh, 100% 100%;
+}
+
+/* Первый экран и контакты полупрозрачные, чтобы был виден зимний фон */
+.store-bg #top,
+.store-bg #contacts {
+  background-color: rgba(255, 255, 255, 0.45);
+  border-color: rgba(120, 160, 195, 0.3);
+}
+
+/* Лёгкий снег: идёт позади текста и карточек и не мешает нажимать */
+@keyframes snow-fall {
+  to {
+    transform: translate3d(0, var(--snow-tile), 0);
+  }
+}
+
+.snow {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.snow span {
+  --flake: #FFFFFF 0 45%, rgba(170, 200, 225, 0.4) 75%, rgba(170, 200, 225, 0) 100%;
+  position: absolute;
+  inset: calc(var(--snow-tile) * -1) 0 0;
+  background-size: var(--snow-tile) var(--snow-tile);
+  animation: snow-fall var(--snow-time) linear infinite;
+}
+
+.snow span:nth-child(1) {
+  --snow-tile: 260px;
+  --snow-time: 26s;
+  opacity: 0.8;
+  background-image:
+    radial-gradient(circle 2.5px at 40px 60px, var(--flake)),
+    radial-gradient(circle 2px at 150px 130px, var(--flake)),
+    radial-gradient(circle 2.5px at 220px 215px, var(--flake));
+}
+
+.snow span:nth-child(2) {
+  --snow-tile: 380px;
+  --snow-time: 24s;
+  background-image:
+    radial-gradient(circle 4px at 70px 90px, var(--flake)),
+    radial-gradient(circle 3.5px at 250px 40px, var(--flake)),
+    radial-gradient(circle 4px at 320px 290px, var(--flake));
+}
+
+.snow span:nth-child(3) {
+  --snow-tile: 560px;
+  --snow-time: 22s;
+  background-image:
+    radial-gradient(circle 6px at 130px 180px, var(--flake)),
+    radial-gradient(circle 5px at 430px 420px, var(--flake));
 }
