@@ -67,6 +67,22 @@
       }
     </script>
     <meta name="twitter:card" content="summary_large_image" />
+    <!-- Счётчик посетителей Google Аналитики: только на опубликованном сайте -->
+    <script>
+      if (location.hostname === 'ormon-khan.onrender.com') {
+        window.dataLayer = window.dataLayer || [];
+        function gtag() { dataLayer.push(arguments); }
+        gtag('js', new Date());
+        gtag('config', 'G-443Y8T0WPL', {
+          allow_google_signals: false,
+          allow_ad_personalization_signals: false
+        });
+        var gaScript = document.createElement('script');
+        gaScript.async = true;
+        gaScript.src = 'https://www.googletagmanager.com/gtag/js?id=G-443Y8T0WPL';
+        document.head.appendChild(gaScript);
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

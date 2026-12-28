@@ -3,6 +3,12 @@ import { categoryPath } from '../data/categoryPages';
 import { STORE_INFO, buildWhatsAppUrl } from '../data/store';
 import { TRANSLATIONS, type Language } from '../i18n/translations';
 
+const COOKIE_NOTICE: Record<Language, string> = {
+  ru: 'Сайт использует cookie и Google Аналитику, чтобы считать посещения.',
+  ky: 'Сайт баруу санын эсептөө үчүн cookie жана Google Analytics колдонот.',
+  en: 'This site uses cookies and Google Analytics to count visits.',
+};
+
 interface FooterProps {
   lang: Language;
   onSelectCategory: (cat: CategoryId) => void;
@@ -92,6 +98,7 @@ export function Footer({ lang, onSelectCategory }: FooterProps) {
           <p>
             {t.store.city}, {t.store.country}
           </p>
+          <p className="w-full text-zinc-400">{COOKIE_NOTICE[lang]}</p>
         </div>
       </div>
     </footer>
