@@ -174,6 +174,107 @@ async function resolveBalykchyCoords(): Promise<CachedCoords> {
   return cachedBalykchyCoords;
 }
 
+function mapMetSymbol(symbol: string | undefined): WeatherConditionCode {
+  const s = symbol || '';
+  if (s.includes('thunder')) return 'THUNDERSTORM';
+  if (s.includes('snow') || s.includes('sleet')) return 'SNOW';
+  if (s.includes('lightrain')) return 'DRIZZLE';
+  if (s.includes('rain')) return 'RAIN';
+  if (s.startsWith('fog')) return 'FOG';
+  if (s.startsWith('clearsky')) return 'CLEAR';
+  if (s === 'cloudy') return 'CLOUDY';
+  return 'PARTLY_CLOUDY';
+}
+
+// Запасной источник погоды (MET Norway), если Open-Meteo не отвечает
+async function fetchMetNorwayWeather(): Promise<WeatherPayload> {
+  const res = await fetch(
+    'https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=42.46&lon=76.19',
+    {
+      headers: { 'User-Agent': 'StoreWeatherWidget/1.0' },
+      signal: AbortSignal.timeout(10_000),
+    }
+  );
+  if (!res.ok) throw new Error('MET Norway error (' + res.status + ')');
+
+  type Period = { summary?: { symbol_code?: string } };
+  const json = (await res.json()) as {
+    properties?: {
+      timeseries?: Array<{
+        time: string;
+        data: {
+          instant: {
+            details: {
+              air_temperature?: number;
+              relative_humidity?: number;
+              wind_speed?: number;
+            };
+          };
+          next_1_hours?: Period;
+          next_6_hours?: Period;
+          next_12_hours?: Period;
+        };
+      }>;
+    };
+  };
+
+  // Время Бишкека: UTC+6, без перехода на летнее время
+  const toLocal = (time: string | number) =>
+    new Date(new Date(time).getTime() + 6 * 60 * 60 * 1000).toISOString();
+  const symbolOf = (d: { next_1_hours?: Period; next_6_hours?: Period; next_12_hours?: Period }) =>
+    (d.next_6_hours ?? d.next_1_hours ?? d.next_12_hours)?.summary?.symbol_code;
+
+  const series = json.properties?.timeseries ?? [];
+  const now = Date.now();
+  const past = series.filter((e) => new Date(e.time).getTime() <= now);
+  const current = past[past.length - 1] ?? series[0];
+  const details = current?.data.instant.details;
+  if (typeof details?.air_temperature !== 'number') {
+    throw new Error('MET Norway returned no data');
+  }
+
+  const temp = details.air_temperature;
+  const wind = details.wind_speed;
+  const humidity = details.relative_humidity;
+  let feelsLike: number | null = null;
+  if (typeof wind === 'number' && typeof humidity === 'number') {
+    const vapour = (humidity / 100) * 6.105 * Math.exp((17.27 * temp) / (237.7 + temp));
+    feelsLike = Math.round(temp + 0.33 * vapour - 0.7 * wind - 4);
+  }
+
+  const forecast: WeatherForecastDaySummary[] = [0, 1, 2].map((offset) => {
+    const date = toLocal(now + offset * 24 * 60 * 60 * 1000).slice(0, 10);
+    const entries = series.filter((e) => toLocal(e.time).slice(0, 10) === date);
+    const temps = entries
+      .map((e) => e.data.instant.details.air_temperature)
+      .filter((t): t is number => typeof t === 'number');
+    const noon = entries.find((e) => Number(toLocal(e.time).slice(11, 13)) >= 12) ?? entries[0];
+    return {
+      date,
+      minTempC: temps.length ? Math.round(Math.min(...temps)) : null,
+      maxTempC: temps.length ? Math.round(Math.max(...temps)) : null,
+      conditionType: mapMetSymbol(noon ? symbolOf(noon.data) : undefined),
+      precipProbability: null,
+    };
+  });
+
+  const localHour = Number(toLocal(now).slice(11, 13));
+  return {
+    city: 'Balykchy',
+    updatedAt: toLocal(current.time).slice(0, 16),
+    isDaytime: localHour >= 7 && localHour < 19,
+    temperatureC: Math.round(temp),
+    feelsLikeC: feelsLike,
+    humidity: typeof humidity === 'number' ? Math.round(humidity) : null,
+    windKmh: typeof wind === 'number' ? Math.round(wind * 3.6) : null,
+    precipProbability: null,
+    conditionType: mapMetSymbol(
+      (current.data.next_1_hours ?? current.data.next_6_hours)?.summary?.symbol_code
+    ),
+    forecast,
+  };
+}
+
 async function createServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
@@ -283,8 +384,23 @@ async function createServer() {
       res.json(payload);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Weather fetch error';
-      console.error('[api/weather] Error:', message);
-      res.status(502).json({ error: message });
+      console.warn('[api/weather] Open-Meteo:', message);
+      try {
+        const payload = await fetchMetNorwayWeather();
+        cachedWeather = { data: payload, expiresAt: Date.now() + WEATHER_CACHE_TTL_MS };
+        res.json(payload);
+      } catch (backupErr: unknown) {
+        console.error(
+          '[api/weather] MET Norway:',
+          backupErr instanceof Error ? backupErr.message : backupErr
+        );
+        // Оба источника недоступны: показываем последнюю погоду, если ей меньше 6 часов
+        if (cachedWeather && Date.now() - cachedWeather.expiresAt < 6 * 60 * 60 * 1000) {
+          res.json(cachedWeather.data);
+          return;
+        }
+        res.status(502).json({ error: message });
+      }
     }
   });
 

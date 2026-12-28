@@ -9,6 +9,12 @@ const COOKIE_NOTICE: Record<Language, string> = {
   en: 'This site uses cookies and Google Analytics to count visits.',
 };
 
+const WEATHER_CREDIT: Record<Language, string> = {
+  ru: 'Данные о погоде',
+  ky: 'Аба ырайы маалыматтары',
+  en: 'Weather data',
+};
+
 interface FooterProps {
   lang: Language;
   onSelectCategory: (cat: CategoryId) => void;
@@ -99,6 +105,7 @@ export function Footer({ lang, onSelectCategory }: FooterProps) {
             {t.store.city}, {t.store.country}
           </p>
           <p className="w-full text-zinc-400">{COOKIE_NOTICE[lang]}</p>
+          <p className="w-full text-zinc-400">{WEATHER_CREDIT[lang]}: Open-Meteo, MET Norway (CC BY 4.0)</p>
         </div>
       </div>
     </footer>
