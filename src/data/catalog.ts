@@ -129,7 +129,7 @@ export const CATEGORIES: CategoryInfo[] = [
     name: 'Электроинструмент',
     shortName: 'Электроинструмент',
     description: 'Шуруповёрты, перфораторы, болгарки, пилы, лобзики и шлифмашины',
-    image: '',
+    image: '/src/assets/images/cat_powertools_1798441207771.jpg',
   },
   {
     id: 'plumbing',
@@ -143,14 +143,14 @@ export const CATEGORIES: CategoryInfo[] = [
     name: 'Электрика и освещение',
     shortName: 'Электрика',
     description: 'Розетки, выключатели, автоматы, кабель, лампы и прожекторы',
-    image: '',
+    image: '/src/assets/images/cat_electrical_1798441208304.jpg',
   },
   {
     id: 'household',
     name: 'Хозтовары',
     shortName: 'Хозтовары',
     description: 'Вёдра, тазы, контейнеры, уборка, посуда и товары для дома',
-    image: '',
+    image: '/src/assets/images/cat_household_1798441208745.jpg',
   },
 ];
 
